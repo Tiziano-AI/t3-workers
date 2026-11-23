@@ -21,11 +21,11 @@ use T3's official MCP directly; the skill adds instructions, not MCP tools.
 **Alpha.** You need your own T3 environment, **T3 0.1.4 or later**, and a
 native Codex or Claude Code client with plugin support. The operating method
 uses T3's released outside-agent MCP, with current guidance, linked
-environments included, source-reviewed at **0.1.7**; provider-mode mappings
-remain checked at 0.1.6. The optional quota reader requires **protocol 2, an
-RPC-only ticket route and compatible snapshot fields**, not a list of accepted
-releases. Older servers without that ticket route are not supported by the
-reader. Host, provider and recovery paths are not all live-qualified. See
+environments included, source-reviewed through **v0.1.11**; provider-mode
+mappings remain checked at 0.1.6. The optional quota reader requires **protocol
+2, an RPC-only ticket route and compatible snapshot fields**, not a list of
+accepted releases. Older servers without that ticket route are not supported by
+the reader. Host, provider and recovery paths are not all live-qualified. See
 [architecture and qualification](docs/architecture.md#qualification).
 
 ## Install
@@ -123,7 +123,7 @@ selections are preserved.
 
 ### Limits worth knowing
 
-- **Quota reads are optional and separate from outside-agent MCP in T3 0.1.7.** The
+- **Quota reads are optional and separate from outside-agent MCP in T3 v0.1.11.** The
   bundled [quota reader](skills/t3-workers/references/limits.md) uses T3's native client
   RPC with a separately authorized read-only session. It requires Node.js
   22.15+, **protocol 2 and the RPC-only ticket route**; consumed fields are
@@ -131,8 +131,9 @@ selections are preserved.
   reports native account/window snapshots, not an automatic quota router;
   old values can survive a failed refresh. T3's authenticated **Usage → Limits** remains the
   fallback when no reader credential is available. Installing the plugin does
-  not authorize session issuance; an authorized temporary session can cover a
-  batch of reads and must be closed out through T3's native lifecycle.
+  not authorize session issuance; on `v0.1.11`+ an authorized `--ttl 1m`
+  session with natural expiry and private-file cleanup avoids `revoke`'s
+  2-minute `access:write` elevation.
 - **The chief must be active or return.** Waiting and later recovery are
   supported operating patterns. Internal T3 parent notifications do not prove
   that an idle external chief will wake up.

@@ -5,6 +5,8 @@ description: "Claude Code Workflow scripts inside a T3 thread: run any agent on 
 
 # T3 Workflow Relay
 
+<!-- T3-workaround: v0.1.11 · retire on native-cross-provider-workflow-agents -->
+
 A Workflow script starts only Claude agents on the chief's own account. A
 relay is one such agent, on a cheap model, that makes a single `delegate_task`
 call: the worker runs on the account or provider you name, in its own T3
@@ -45,7 +47,7 @@ const T3_ROW = {
 }
 
 // Like agent(), but the work runs in a T3 worker on `target`. Resolves to a row; the result stays in the file at `out`.
-function t3Agent({ key, title, role = 'general', target, task, out, timeoutMs = 3600000, attempt = 1, isolation, runtimeMode }, options = {}) {
+function t3Agent({ key, title, role = 'general', target, task, out, timeoutMs = 45000, attempt = 1, isolation, runtimeMode }, options = {}) {
   if (!key || !task || !out?.startsWith('/')) throw new Error(`t3Agent: key, task and an absolute out are required (key: ${key})`)
   if (!target?.providerInstanceId || !target.model || !target.options) throw new Error(`t3Agent ${key}: target needs providerInstanceId, model and options`)
   const tool = 'mcp__t3-code__delegate_task'
@@ -79,7 +81,10 @@ function t3Agent({ key, title, role = 'general', target, task, out, timeoutMs = 
 `options` is passed to `agent()`: `phase` for a pipeline stage, `model` or
 `effort` for a different relay.
 
-A mixed stage reads like this:
+A mixed stage reads like this. Because T3 caps `delegate_task`'s wait at 45
+seconds (`waitTimedOut: true` while the worker keeps running), check `ok`
+before starting a stage that depends on `out` — never treat a timed-out relay
+as a missing result or judge partial inputs:
 
 ```js
 const sol = { providerInstanceId: '<instance>', model: '<model>', options: { '<option>': '<value>' } }
@@ -88,6 +93,9 @@ const otherClaude = { providerInstanceId: '<instance>', model: '<model>', option
 phase('Build')
 const built = await t3Agent({ key: 'build', title: 'Build the parser', role: 'implementation', target: sol,
   out: '/abs/out/build.md', task: 'Read /abs/in/build.md and do what it says.' })
+// If built.dispatched && !built.completed (for example /timeout), the worker is still running:
+// hand back built so the chief waits for the original worker to finish and writes built.out
+// before starting a stage that requires it (do not relaunch or judge incomplete outputs).
 if (!built.ok) return built
 
 phase('Verify')
@@ -144,11 +152,17 @@ same paths in the shared checkout collide: give them separate paths, or
 uncommitted edits.
 
 **Each relay holds a workflow slot while it waits,** so at most
-`min(16, CPUs - 2)` run at once and the rest queue. The wait lasts at most an
-hour, the longest T3 honors. A timeout, a question or an approval ends the wait
-and leaves the worker as it is: the row has `dispatched` true, `completed` false
-and a `call_status` ending in `/timeout`, `/question` or `/approval`. A question
-or approval waits for a person in that worker's T3 thread.
+`min(16, CPUs - 2)` run at once and the rest queue. In T3 `v0.1.11`,
+`delegate_task` caps its synchronous wait at **45 seconds** (`MAX_WAIT_TIMEOUT_MS
+= 45_000`; passing a larger `timeoutMs` does not extend the wait). A timeout, a
+question or an approval ends the relay's wait and leaves the worker running as
+it is: the row has `dispatched` true, `completed` false and a `call_status`
+ending in `/timeout`, `/question` or `/approval`. A relay timeout warrants
+neither declaring the result missing, launching a replacement, nor running a
+later comparison stage on partial inputs: let the chief follow the original
+worker (`task_id` / `child_thread_id`) until its output file lands, then resume
+or run the dependent stage against the complete outputs. A question or approval
+waits for a person in that worker's T3 thread.
 
 **Before running a job again, read its worker.** A job whose output file exists
 is never dispatched again, which covers only finished jobs. The request ID

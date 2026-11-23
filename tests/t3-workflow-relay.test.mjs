@@ -55,7 +55,7 @@ test('the call waits within the longest wait T3 honors and has a stable request 
   await t3Agent(job({ attempt: 2 }));
   const first = callOf(calls[0].prompt);
   assert.equal(first.mode, 'wait');
-  assert.equal(first.timeoutMs, 3600000);
+  assert.equal(first.timeoutMs, 45000);
   assert.equal(first.role, 'general');
   assert.equal(first.clientRequestId, 'replace-with-a-unique-name:a:1');
   assert.equal(callOf(calls[1].prompt).clientRequestId, 'replace-with-a-unique-name:a:2');

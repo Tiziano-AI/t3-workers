@@ -37,7 +37,8 @@ These references travel with the skill; they are not separate integrations.
    plugin-managed connection can have different prefixes. If several T3
    connections exist, resolve the intended environment before an effect;
    distinguish their configured endpoints and relevant project inventories.
-   This method requires T3 **0.1.4 or later**; its core lifecycle is source-checked at **v0.1.7**;
+   This method requires T3 **0.1.4 or later**; its core lifecycle and quota-reader
+   contracts are source-checked through **v0.1.11**;
    `t3_environment_read` reports the connected server's version.
 2. Call `orchestrator_capabilities`. Inspect provider instances, the model
    shortlist, supported options, constraints, and permission ceiling. If the
@@ -91,7 +92,7 @@ across providers are not equivalent token budgets, and another thread does not
 create more account capacity.
 
 Use a suitable native structured capacity tool if the connected release
-exposes one. Released T3 **v0.1.7**
+exposes one. Released T3 **v0.1.11**
 has no outside-agent MCP quota tool. This package's optional reader uses native client RPC instead:
 
 ```sh

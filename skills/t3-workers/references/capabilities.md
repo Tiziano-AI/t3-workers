@@ -6,12 +6,11 @@ outside-agent baseline below is **released T3 v0.1.0**, with discovery and
 project-default changes checked in **released v0.1.2** and outside-chief
 exposure/recovery checked in **released v0.1.5**. The method requires **T3
 0.1.4 or later**; linked environments, launch model resolution, worktree
-cleanup, runtime modes and request observation are checked in **released
-v0.1.6**. Core launch/configuration, request/replay, linked-environment and
-wait/stop behavior were reviewed against **v0.1.7**. The quota reader's actual
-contracts are source-checked at v0.1.7, not gated by release number; source
-review and a live read are separate claims. Use the connected tool schemas
-for current syntax and exposure.
+cleanup, runtime modes and request observation were checked in **released
+v0.1.6**, and core launch/configuration, request/replay, linked-environment,
+wait/stop and quota-reader contracts were source-reviewed through **v0.1.11**
+(not gated by release number; source review and a live read are separate
+claims). Use the connected tool schemas for current syntax and exposure.
 
 ## What each side owns
 
@@ -48,7 +47,7 @@ explicitly and compare the returned `modelSelection` with it.
 [Launch resolution](https://github.com/pingdotgg/t3code/blob/v0.1.6/apps/server/src/mcp/toolkits/project/handlers.ts#L168-L206),
 [usage fallback](https://github.com/pingdotgg/t3code/blob/v0.1.6/packages/shared/src/usageLimits.ts#L64-L101)
 
-**Released v0.1.7 has no outside-agent MCP quota read.** The bundled
+**Released v0.1.11 has no outside-agent MCP quota read.** The bundled
 [quota reader](limits.md) reads T3's native provider snapshots through its
 client RPC with a separately authorized environment session. It requires
 protocol 2, an RPC-only ticket route and compatible consumed fields, not an

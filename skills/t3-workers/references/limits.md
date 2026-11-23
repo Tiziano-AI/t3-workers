@@ -1,5 +1,7 @@
 # Quota reader
 
+<!-- T3-workaround: v0.1.11 · retire on #26439 -->
+
 Use `scripts/t3-limits.mjs` relative to this skill's directory when the chief
 needs structured native-provider allowance. It requires **Node.js 22.15+**,
 T3's **orchestration protocol 2, RPC-only ticket route and compatible snapshot
@@ -26,22 +28,22 @@ decision: additive fields are ignored, while an unsupported protocol or
 incompatible consumed shape fails. Protocol 2 alone is not a promise that a
 future server will work; its ticket, RPC and response contracts must still match.
 
-The contracts below were source-reviewed at **v0.1.7**. That review and the
+The contracts below were source-reviewed through **v0.1.11** (initial contract links anchored at `v0.1.7`). That review and the
 synthetic tests are not an authenticated live read. Historical live-read
 evidence and its limits belong in
 [architecture and qualification](../../../docs/architecture.md#qualification).
 
-- [Environment descriptor](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/environment.ts)
-- [Ticket routes](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/environmentHttp.ts)
-  and [ticket uses](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/auth.ts)
-- [Config/refresh RPC](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/rpc.ts)
-  and [provider snapshots](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/server.ts)
-- [Quota fields](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/providerUsageLimits.ts)
+- [Environment descriptor](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/environment.ts)
+- [Ticket routes](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/environmentHttp.ts)
+  and [ticket uses](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/auth.ts)
+- [Config/refresh RPC](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/rpc.ts)
+  and [provider snapshots](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/server.ts)
+- [Quota fields](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/providerUsageLimits.ts)
 
-T3 v0.1.7 still has no outside-agent MCP quota read. Prefer a suitable native
+T3 v0.1.11 still has no outside-agent MCP quota read. Prefer a suitable native
 MCP tool when a released server exposes one, then retire this helper rather
 than maintaining a parallel read path. The
-[v0.1.7 capability contract](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/orchestratorMcp.ts#L548-L604)
+[v0.1.11 capability contract](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/orchestratorMcp.ts)
 has no usage field; an [upstream proposal](https://github.com/pingdotgg/t3code/pull/26439)
 is not evidence that a release includes it.
 
@@ -98,42 +100,48 @@ only to its owner. Capture stdout privately: it contains the bearer credential.
 
 **Never omit `--scope`: T3 otherwise grants broad administrative defaults.**
 Also pass an explicit unique `--label` and a short `--ttl` appropriate to the
-batch; `5m` below is a native supported example, not an automatic renewal policy.
+batch — **`--ttl 1m`** (`60s`) is the recommended default on T3 `v0.1.11`+
+rather than issuing a longer session and calling `t3 auth session revoke`,
+because in `v0.1.11` `t3 auth session revoke` routes through the running server
+by minting a temporary 2-minute `access:write` bearer (wider than
+`orchestration:read`). Do not omit `--ttl`, which defaults to 30 days.
 
 ```sh
 (umask 077; set -C; t3 auth session issue \
   --base-dir "$T3_DATA_ROOT" \
-  --scope orchestration:read --label "$T3_LIMITS_LABEL" --ttl 5m --json \
+  --scope orchestration:read --label "$T3_LIMITS_LABEL" --ttl 1m --json \
   > "$PRIVATE_SESSION_JSON")
 ```
 
 Keep the returned `sessionId` as `T3_LIMITS_SESSION_ID` without printing its
-token. Use `--token-file "$PRIVATE_SESSION_JSON"` for the batch's reads and pin
-the intended environment ID. Do not invoke the reader with another credential
-source still set. The file accepts the native issuance JSON directly.
+token. Use `--token-file "$PRIVATE_SESSION_JSON"` for the batch's immediate
+read and pin the intended environment ID. Do not invoke the reader with another
+credential source still set. The file accepts the native issuance JSON directly.
 
-When the batch finishes, wait for **every reader process to exit and close its
-connection before revoking**. Do not treat stdout, a timeout or a session-list
-`connected:false` flag as proof that a reader has exited. Then use T3's native
-lifecycle commands in the same data root:
+When the read finishes (on success or failure), wait for **every reader process
+to exit and close its connection**, then remove the caller-owned private
+credential file and temporary directory and let the `1m` `orchestration:read`
+session expire naturally. Do not treat stdout or a timeout as proof that a
+reader has exited; close any surviving reader process before cleaning up.
+
+For longer-lived sessions (such as multi-minute batches or 30-day device/client
+grants that must be terminated early), use T3's native revocation commands in
+the same data root:
 
 ```sh
 t3 auth session revoke --base-dir "$T3_DATA_ROOT" "$T3_LIMITS_SESSION_ID"
 t3 auth session list --base-dir "$T3_DATA_ROOT" --json
 ```
 
-Verify that the **exact session ID is absent** from the active list, then remove
-the caller-owned private credential file. If issuance, a read or revocation has
-an uncertain outcome, reconcile this same session by its known ID or unique
-batch label before another attempt. Do not blindly issue a replacement. If the
-label matches multiple sessions, resolve their identities rather than choosing
-one. Close any surviving reader before retrying or revoking; do not assume
-revocation alone terminates an already-open socket.
+Verify that the **exact session ID is absent** from the active list when
+revoking explicitly. If issuance or a read has an uncertain outcome, reconcile
+the recorded session ID or unique batch label before another attempt; do not
+blindly issue a replacement while a reader process or private file remains.
 
 The helper never creates, stores, renews or revokes credentials; neither plugin
 removal nor a finished command revokes a supplied session.
-[Audience boundary](https://github.com/pingdotgg/t3code/blob/v0.1.0/docs/internals/environment-auth.md#L26-L62),
-[native session commands](https://github.com/pingdotgg/t3code/blob/v0.1.1/apps/server/src/cli/auth.ts#L159-L244).
+[Audience boundary](https://github.com/pingdotgg/t3code/blob/v0.1.11/docs/internals/environment-auth.md),
+[native session commands](https://github.com/pingdotgg/t3code/blob/v0.1.11/apps/server/src/cli/auth.ts).
 
 ## Snapshots and explicit refresh
 
