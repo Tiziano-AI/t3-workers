@@ -93,9 +93,8 @@ const otherClaude = { providerInstanceId: '<instance>', model: '<model>', option
 phase('Build')
 const built = await t3Agent({ key: 'build', title: 'Build the parser', role: 'implementation', target: sol,
   out: '/abs/out/build.md', task: 'Read /abs/in/build.md and do what it says.' })
-// If built.dispatched && !built.completed (for example /timeout), the worker is still running:
-// hand back built so the chief waits for the original worker to finish and writes built.out
-// before starting a stage that requires it (do not relaunch or judge incomplete outputs).
+// If the worker was dispatched but the wait timed out, return its row to the chief.
+// Follow that worker until it writes built.out; do not relaunch or judge partial output.
 if (!built.ok) return built
 
 phase('Verify')
@@ -152,9 +151,9 @@ same paths in the shared checkout collide: give them separate paths, or
 uncommitted edits.
 
 **Each relay holds a workflow slot while it waits,** so at most
-`min(16, CPUs - 2)` run at once and the rest queue. In T3 `v0.1.11`,
-`delegate_task` caps its synchronous wait at **45 seconds** (`MAX_WAIT_TIMEOUT_MS
-= 45_000`; passing a larger `timeoutMs` does not extend the wait). A timeout, a
+`min(16, CPUs - 2)` run at once and the rest queue. In [T3 v0.1.12](https://github.com/pingdotgg/t3code/blob/v0.1.12/apps/server/src/mcp/OrchestratorMcpService.ts),
+`delegate_task` caps its synchronous wait at **45 seconds**; passing a larger
+`timeoutMs` does not extend the wait. A timeout, a
 question or an approval ends the relay's wait and leaves the worker running as
 it is: the row has `dispatched` true, `completed` false and a `call_status`
 ending in `/timeout`, `/question` or `/approval`. A relay timeout warrants

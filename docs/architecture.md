@@ -56,11 +56,10 @@ support and surviving effects. These controls were already present in the
 v0.1.6 contract but omitted from this method; the v0.1.7 source review repaired
 that omission, not a missing T3 capability.
 
-The native v0.1.2 thread CLI serves local scripts, but lacks controls needed by
-this cycle, including idle-first launch, model options and caller-supplied
-retry keys. MCP remains the chief surface; the setup reference explains the
-CLI's distinct host-owner session and narrower recovery guarantees. No dispatch
-wrapper or second authentication store is needed.
+The host's v0.1.12 thread CLI can select a model and its options but starts
+work with a message; it cannot verify an idle worker before dispatch or supply
+caller-owned retry keys. MCP remains the chief surface. [Local scripting](../skills/t3-workers/references/setup.md#local-scripting-is-a-narrower-route)
+describes the CLI's host-owner session and recovery limits.
 
 ## Packaging and connectivity
 
@@ -104,7 +103,7 @@ identity reuse remove more user work than they create.
 
 ## A narrow quota seam
 
-T3 v0.1.7 exposes provider quota through its first-party client RPC, but not
+T3 v0.1.12 exposes provider quota through its first-party client RPC, but not
 outside-agent MCP. `skills/t3-workers/scripts/t3-limits.mjs` fills only
 that read: environment discovery, a native WebSocket ticket, unary Effect RPC, and
 whitelisted account/window output. It has no dependencies beyond Node.js
@@ -118,7 +117,7 @@ diagnostic identity data, not an allowlist or a semver compatibility promise.
 Incompatible contracts fail; additive fields are ignored. Prefer a suitable
 native quota tool if a released T3 server exposes one, then retire this adapter
 rather than maintaining two ways to read the same data. The
-[v0.1.7 MCP capability contract](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/orchestratorMcp.ts#L548-L604)
+[v0.1.12 MCP capability contract](https://github.com/pingdotgg/t3code/blob/v0.1.12/packages/contracts/src/orchestratorMcp.ts)
 does not include quota. An upstream proposal alone does not establish release
 support.
 
@@ -133,11 +132,10 @@ The caller supplies a normal environment bearer session with
 `orchestration:read`. MCP OAuth credentials have a different audience and
 cannot be repurposed. T3 owns session issuance/revocation; the plugin never
 mints, stores or renews credentials. Installation is not authorization to issue
-a session. An authorized temporary session can serve a batch of reads: use the
-exact service data root, an explicit read scope, unique label and short TTL;
-close all readers before revoking that exact session and verifying revocation.
-Reconcile the same session after an uncertain outcome rather than issuing
-another blindly. The quota guide owns the complete native procedure.
+a session. For a short authorized read, use one explicitly scoped one-minute
+session in the service's exact data root. Once every reader exits, remove the
+private credential file and let the session expire. The [quota guide](../skills/t3-workers/references/limits.md#a-different-grant-from-mcp-oauth)
+covers longer-lived grants, early revocation and uncertain issuance.
 
 The default read requests no provider refresh. Explicit `--refresh` may run
 native status probes and still retain last-good quota values, hiding the latest
@@ -205,7 +203,10 @@ launch model resolution, worktree cleanup, runtime modes and request
 observation checked at v0.1.6. A v0.1.7 source review checked the core
 launch/configuration, request/replay, linked-environment and wait/stop behavior,
 plus the quota reader's protocol, RPC-only ticket and consumed snapshot
-contracts. Provider-mode mappings remain checked at v0.1.6. Schema/source
+contracts. Source review at v0.1.12 checked the per-call wait bounds, host CLI
+selection, quota fields, MCP quota boundary and running-server revoke path;
+it was not a live worker or quota read. Provider-mode mappings remain checked
+at v0.1.6. Schema/source
 checks, catalog fetching, host loading, authentication and successful worker
 execution are separate qualification steps; public availability does not
 establish them all.
@@ -275,9 +276,9 @@ For the relay, `tests/t3-workflow-relay.test.mjs` runs the function exactly as
 the skill prints it, with a stubbed `agent()`: the whole target of each agent
 passes through unchanged, the optional fields appear only when chosen, the
 output guard quotes its path and a relay that returns nothing becomes a row. It
-runs the skill's usage example too. The one-hour wait cap, the `t3-code` tool
-name, the active-run rule and the session scope of the request ID are source
-readings of T3 and of its v0.1.7 server bundle.
+runs the skill's usage example too. The tool name, active-run rule and request
+ID scope were checked against v0.1.7. The relay requests a bounded wait;
+v0.1.12 caps it at 45 seconds. A timeout row does not report worker completion.
 
 On 8 November 2026 a Claude Code chief inside a T3 0.1.7 thread ran a workflow
 built from that printed function: a native agent; then, after the await, a
