@@ -105,7 +105,8 @@ If terminal state or surviving effects cannot be established, say exactly what
 is uncertain and retain the IDs and recovery route. Never claim rollback from
 an interruption acknowledgement.
 
-[Native wait and stop contract](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/orchestratorMcp.ts#L486-L529),
+[Native send and wait contracts](https://github.com/pingdotgg/t3code/blob/v0.1.12/packages/contracts/src/orchestratorMcp.ts#L564-L615),
+[Stop contract](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/orchestratorMcp.ts#L546-L558),
 [stop and older-peer forwarding](https://github.com/pingdotgg/t3code/blob/v0.1.7/apps/server/src/mcp/OrchestratorMcpService.ts#L3188-L3237).
 
 ## Return and handoff

@@ -20,9 +20,9 @@ use T3's official MCP directly; the skill adds instructions, not MCP tools.
 
 **Alpha.** You need your own T3 environment, **T3 0.1.4 or later**, and a
 native Codex or Claude Code client with plugin support. The operating method
-uses T3's released outside-agent MCP, with current guidance, linked
-environments included, source-reviewed through **v0.1.11**; provider-mode
-mappings remain checked at 0.1.6. The optional quota reader requires **protocol
+uses T3's released outside-agent MCP. Wait bounds, the host CLI and quota
+semantics were checked against **v0.1.12** source; the provider-mode mappings
+are from v0.1.6. The optional quota reader requires **protocol
 2, an RPC-only ticket route and compatible snapshot fields**, not a list of
 accepted releases. Older servers without that ticket route are not supported by
 the reader. Host, provider and recovery paths are not all live-qualified. See
@@ -123,7 +123,7 @@ selections are preserved.
 
 ### Limits worth knowing
 
-- **Quota reads are optional and separate from outside-agent MCP in T3 v0.1.11.** The
+- **Quota reads are optional and separate from outside-agent MCP in T3 v0.1.12.** The
   bundled [quota reader](skills/t3-workers/references/limits.md) uses T3's native client
   RPC with a separately authorized read-only session. It requires Node.js
   22.15+, **protocol 2 and the RPC-only ticket route**; consumed fields are
@@ -131,9 +131,9 @@ selections are preserved.
   reports native account/window snapshots, not an automatic quota router;
   old values can survive a failed refresh. T3's authenticated **Usage → Limits** remains the
   fallback when no reader credential is available. Installing the plugin does
-  not authorize session issuance; on `v0.1.11`+ an authorized `--ttl 1m`
-  session with natural expiry and private-file cleanup avoids `revoke`'s
-  2-minute `access:write` elevation.
+  not authorize session issuance. For an authorized short read, a one-minute
+  session can expire naturally after the reader exits and its private file
+  is removed; no separate revocation is needed.
 - **The chief must be active or return.** Waiting and later recovery are
   supported operating patterns. Internal T3 parent notifications do not prove
   that an idle external chief will wake up.
@@ -144,10 +144,12 @@ selections are preserved.
   with them (unless it keeps "any local files"); the branch and conversation
   stay, and the next message recreates the checkout from the branch. Workers
   keep unique ignored outputs at their owner before their thread goes quiet.
-- **Sign-ins and links expire after 30 days.** Neither the chief's MCP sign-in
-  nor a link between environments renews itself; a person approves again.
-  Approving again before expiry leaves the current grant working on T3, so
-  renew early; see
+- **Chief sign-ins expire after 30 days; peer links renew through use.** The
+  outside chief's MCP sign-in expires after 30 days and does not renew itself;
+  a person approves again. Current linked environments renew their 30-day
+  sign-in through use, though an unused link or a link to an older peer can
+  still expire and require pairing again. Approving again before expiry leaves
+  the current grant working on T3, so renew early; see
   [Renew before a grant lapses](skills/t3-workers/references/setup.md#renew-before-a-grant-lapses).
 - **Pass the model explicitly.** A launch without `modelSelection` takes the
   project default and, since T3 0.1.4, can move to a configured fallback

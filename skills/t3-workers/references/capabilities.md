@@ -2,15 +2,11 @@
 
 Read this when deciding whether T3 fits an assignment, interpreting quota, or
 explaining what remote access and returned results actually provide. The
-outside-agent baseline below is **released T3 v0.1.0**, with discovery and
-project-default changes checked in **released v0.1.2** and outside-chief
-exposure/recovery checked in **released v0.1.5**. The method requires **T3
-0.1.4 or later**; linked environments, launch model resolution, worktree
-cleanup, runtime modes and request observation were checked in **released
-v0.1.6**, and core launch/configuration, request/replay, linked-environment,
-wait/stop and quota-reader contracts were source-reviewed through **v0.1.11**
-(not gated by release number; source review and a live read are separate
-claims). Use the connected tool schemas for current syntax and exposure.
+method requires **T3 0.1.4 or later**. Use the connected tool schemas for
+actual syntax and exposure. The provider-mode mappings below are source
+readings of v0.1.6, not a live qualification of every host. The
+[qualification record](../../../docs/architecture.md#qualification) identifies
+which paths were exercised.
 
 ## What each side owns
 
@@ -30,7 +26,9 @@ to a worker do not automatically become capabilities of the outside chief.
 `orchestrator_capabilities` describes eligible instances, a model shortlist,
 options and constraints. In v0.1.2 it supports `search` and reports
 `omittedModels`: an absent model is not necessarily unavailable. Search for the
-intended model before declaring a gap. Use stable instance/model IDs, not
+intended model before declaring a gap: for example, search for `gpt-6.2-astra`
+or `gpt-6.2-sol` if commissioned. These IDs are not defaults or evidence that
+any particular account offers them. Use stable instance/model IDs, not
 optional display labels. Options describe `{id, values, default?}`; selected
 options are `{id, value}`. An effort or tier supported by one driver need not
 exist on another. [Discovery contract](https://github.com/pingdotgg/t3code/blob/v0.1.2/packages/contracts/src/orchestratorMcp.ts#L526-L561)
@@ -40,14 +38,13 @@ presence is not provider health or spare quota.
 
 **An omitted `modelSelection` lets T3 choose the account.** An outside launch
 without one takes the project's resolved default. Since 0.1.4, when that
-account has an exhausted usage window for the model and a fallback selection
-is configured for the project or environment, the worker starts on the
-fallback account, and the launch reports no error. Pass the selection
+account has an exhausted usage window for the model, an eligible configured
+fallback can move the worker to another account without a launch error. Pass the selection
 explicitly and compare the returned `modelSelection` with it.
 [Launch resolution](https://github.com/pingdotgg/t3code/blob/v0.1.6/apps/server/src/mcp/toolkits/project/handlers.ts#L168-L206),
 [usage fallback](https://github.com/pingdotgg/t3code/blob/v0.1.6/packages/shared/src/usageLimits.ts#L64-L101)
 
-**Released v0.1.11 has no outside-agent MCP quota read.** The bundled
+**Released v0.1.12 has no outside-agent MCP quota read.** The bundled
 [quota reader](limits.md) reads T3's native provider snapshots through its
 client RPC with a separately authorized environment session. It requires
 protocol 2, an RPC-only ticket route and compatible consumed fields, not an
@@ -69,13 +66,10 @@ does not override an exhausted weekly window. Do not add percentages across
 providers or treat them as comparable token budgets. Unknown allowance is
 neither zero nor unlimited. See the
 [released usage guide](https://github.com/pingdotgg/t3code/blob/v0.1.0/docs/user/usage.md#L79-L122).
-The [v0.1.7 native quota contract](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/providerUsageLimits.ts)
-does not expand this reader's scope to pooled sources, imply fresh provider
-probes, or by itself establish live qualification.
-
-There is no automatic capacity router or reset mechanism in this package.
-Capacity can inform an authorized choice; it does not authorize silently
-switching account/model, purchasing quota, consuming a reset or restarting work.
+The reader reports plan windows and, where supplied, manual reset entitlements.
+It cannot establish a spendable banked balance; see the [JSON field meanings](limits.md#machine-result-and-errors).
+Capacity can inform an authorized choice; it does not authorize switching
+accounts or models, purchasing quota, consuming a reset or restarting work.
 
 ## Execution and recovery
 
@@ -191,10 +185,20 @@ outside chief with `thread_credential_required`.
 background work, use `t3_thread_wait` with `untilDelegatedWorkSettled: true`
 where supported. This waits for that work and its completion deliveries;
 `resultRun` identifies the run carrying the final answer. A terminal initial
-turn alone does not settle the whole assignment. Nonterminal waits still
-require the pending-request checks above, and settlement still requires
-reading and evaluating the result.
-[Native wait contract](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/orchestratorMcp.ts#L486-L506)
+turn alone does not settle the whole assignment. Where the executing target
+supports both `outputSchema` and `untilOutput` (older supported peers such as
+v0.1.7 expose neither; verify target support before promising validated output,
+and note that with `outputSchema` v0.1.12 converts `steer`/`restart` on send to
+`queue` so an active turn keeps running), `untilOutput` can wait for structured
+output requested via `outputSchema` on `t3_thread_send` (prose JSON
+instructions do not create a waitable output, and a terminal response from a
+target without those fields is not a schema submission). Neither flag makes a
+wait timeout a cancellation. Nonterminal waits still require the
+pending-request checks above, and settlement still requires reading and
+evaluating the result.
+[Native send and wait contracts](https://github.com/pingdotgg/t3code/blob/v0.1.12/packages/contracts/src/orchestratorMcp.ts#L564-L615),
+[schema send queuing](https://github.com/pingdotgg/t3code/blob/v0.1.12/apps/server/src/orchestration-v2/ThreadManagementService.ts#L920-L926),
+[v0.1.7 send/wait contracts](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/orchestratorMcp.ts#L501-L543)
 
 **Interrupt and Stop differ.** `t3_thread_interrupt` with an exact `runId`
 interrupts a turn. With `stop: true`, it performs T3's thread Stop: interrupt
@@ -203,7 +207,7 @@ the current turn, hold queued messages, and stop delegates and PR watches;
 the turn. Match the call to the authorized effect, then reconcile actual
 state and surviving effects; an acknowledgement proves neither a complete
 stop nor rollback. See [recovery](recovery.md#interrupt-a-turn-or-stop-the-assignment).
-[Stop contract](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/orchestratorMcp.ts#L509-L529),
+[Stop contract](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/orchestratorMcp.ts#L546-L558),
 [forwarding boundary](https://github.com/pingdotgg/t3code/blob/v0.1.7/apps/server/src/mcp/OrchestratorMcpService.ts#L3188-L3237)
 
 ### Host tool filters
@@ -235,10 +239,11 @@ reauthentication can change their namespace. Do not replay changed inputs under
 an old key or assume it survives a new grant: a changed launch payload with
 the same key can replay the first worker without a conflict error. Model
 changes and question responses have no retry key; reconcile them before repeating.
-Wait returns state, not the result, and timeout does not cancel work. Pass
-an explicit `timeoutMs` within the host's tool-call limit: without one T3 holds
-a wait for up to 10 minutes, and it caps any longer value at 60
-([wait bounds](https://github.com/pingdotgg/t3code/blob/v0.1.6/apps/server/src/mcp/OrchestratorMcpService.ts#L125-L126)).
+A wait is not a substitute for the response or artifact. In v0.1.12
+`t3_thread_wait` defaults to 30 seconds and caps a single call at 45 seconds;
+choose `timeoutMs` within the host's tool-call limit. A timed-out wait does
+not stop work. Do not assume that an outside chief receives an internal
+owner's wake-up instruction. [Wait implementation](https://github.com/pingdotgg/t3code/blob/v0.1.12/apps/server/src/mcp/OrchestratorMcpService.ts).
 Read messages/activity and complete needed text pagination. Use the [recovery guide](recovery.md)
 before repeating a possibly accepted operation. [Launch replay](https://github.com/pingdotgg/t3code/blob/v0.1.5/apps/server/src/mcp/toolkits/project/handlers.ts#L63-L138),
 [OAuth namespace](https://github.com/pingdotgg/t3code/blob/v0.1.5/apps/server/src/auth/McpOAuth.ts#L564-L575)
@@ -278,23 +283,26 @@ to the link's access, narrowed to the chief's own modes. Checked at v0.1.6:
 - A forwarded call cannot carry attachments.
 - Retry keys are scoped to the calling client before they are forwarded, so
   the launch and send rules above hold across the link.
-- A forwarded wait travels in pieces under a minute, so a long `timeoutMs`
-  survives routes that drop idle requests.
+- T3 handles wait forwarding across the link; the outside caller still observes
+  the per-call wait bound of its server.
 - A worker that a link started cannot use links itself.
 - While linked environments are off on the connected machine, T3 hides its
   link tools, and a call naming another machine fails with
   `capability_denied`; the user turns them on in Settings → Labs.
-- A link holds a sign-in on the linked machine that lasts 30 days and does
-  not renew. Once it expires, calls fail with a message naming that machine;
-  the user links it again with a new pairing code from it. Expiry is not a
-  reason to substitute another route, machine or account. `t3_environment_link`
-  shows its request card in the calling T3 thread, so an outside chief cannot
-  raise it. A new link is a new sign-in there, so a retry key used before it
-  need not deduplicate after it.
+- A link holds a 30-day sign-in on the linked machine. In v0.1.12, a current
+  peer link **renews through use**, whereas an unused link or a link to an
+  older peer (such as v0.1.6) can expire after 30 days. Once a link expires,
+  calls fail with a message naming that machine; the user links it again with
+  a new pairing code from it. Expiry is not a reason to substitute another
+  route, machine or account. `t3_environment_link` shows its request card in
+  the calling T3 thread, so an outside chief cannot raise it. A new link is a
+  new sign-in there, so a retry key used before it need not deduplicate after
+  it.
 
 [Link tools](https://github.com/pingdotgg/t3code/blob/v0.1.6/apps/server/src/mcp/toolkits/orchestrator/tools.ts#L308-L348),
 [forwarding](https://github.com/pingdotgg/t3code/blob/v0.1.6/apps/server/src/peer/PeerForwarding.ts#L94-L212),
-[expiry](https://github.com/pingdotgg/t3code/blob/v0.1.6/apps/server/src/peer/PeerLinks.ts#L535-L552),
+[v0.1.12 link renewal](https://github.com/pingdotgg/t3code/blob/v0.1.12/docs/user/remote-access.md#L471-L478),
+[v0.1.6 expiry](https://github.com/pingdotgg/t3code/blob/v0.1.6/apps/server/src/peer/PeerLinks.ts#L535-L552),
 [sign-in lifetime](https://github.com/pingdotgg/t3code/blob/v0.1.6/apps/server/src/auth/EnvironmentAuth.ts#L74)
 
 ## Remote access, memory and continuation

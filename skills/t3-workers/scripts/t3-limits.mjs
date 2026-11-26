@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// T3-workaround: v0.1.11 · retire on #26439
+// T3-workaround: v0.1.12 · retire on #26439
 // A narrow client of T3's native protocol-2 quota snapshot, with no release allowlist.
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
@@ -296,7 +296,7 @@ export function formatText(result) {
     if (!limits || limits.windows.length === 0) lines.push('  Capacity: unknown');
     for (const window of limits?.windows ?? []) lines.push(`  ${window.label}: ${window.remainingPercent}% remaining (${window.usedPercent}% used)${window.resetsAt ? `; resets ${window.resetsAt}` : ''}`);
     if (limits?.unavailable) lines.push(`  ${limits.unavailable.reason}${limits.unavailable.message ? `: ${limits.unavailable.message}` : ''}`);
-    if (limits?.resetCredits) lines.push(`  Reset credits: ${limits.resetCredits.availableCount} (not consumed)`);
+    if (limits?.resetCredits) lines.push(`  Manual resets available: ${limits.resetCredits.availableCount} (not redeemed)`);
   }
   if (result.accounts.length === 0) lines.push('No native provider instances were returned.');
   return lines.join('\n');

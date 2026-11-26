@@ -533,3 +533,15 @@ test('a server close before the reply is a closed connection, not a deadline', a
   await assert.rejects(readLimits(h.options), { code: 'CONNECTION_CLOSED', exitCode: 3 });
   assert.equal(h.requests.length, 1);
 });
+
+test('human text output renders manual reset entitlements for positive, zero and absent counts', () => {
+  const native = config();
+  const zero = { ...provider(), instanceId: 'codex-zero', usageLimits: { ...provider().usageLimits, resetCredits: { availableCount: 0 } } };
+  const absent = { ...provider(), instanceId: 'codex-absent', usageLimits: { ...provider().usageLimits, resetCredits: undefined } };
+  native.providers = [provider(), zero, absent];
+  const result = normalizeConfig(native, { url: 'http://127.0.0.1:3773', token: TOKEN, readAt: stamp });
+  const [, positiveText, zeroText, absentText] = formatText(result).split('\n\n');
+  assert.ok(positiveText.includes('  Manual resets available: 2 (not redeemed)'));
+  assert.ok(zeroText.includes('  Manual resets available: 0 (not redeemed)'));
+  assert.ok(!absentText.includes('Manual resets available'));
+});

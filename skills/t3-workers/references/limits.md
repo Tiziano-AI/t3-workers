@@ -1,6 +1,6 @@
 # Quota reader
 
-<!-- T3-workaround: v0.1.11 · retire on #26439 -->
+<!-- T3-workaround: v0.1.12 · retire on #26439 -->
 
 Use `scripts/t3-limits.mjs` relative to this skill's directory when the chief
 needs structured native-provider allowance. It requires **Node.js 22.15+**,
@@ -17,35 +17,23 @@ The reader checks the descriptor's identity and protocol **before** sending
 the bearer. It then uses only `POST /api/auth/websocket-ticket/rpc`. There is
 no fallback to the bare ticket route, which also permits media. Older servers
 without the RPC-only route, including 0.1.0–0.1.2, are no longer supported by
-this reader; use T3's own UI instead. This requirement replaces the former
-exact-release allowlist that incorrectly blocked 0.1.7 without testing its
-contract.
+this reader; use T3's own UI instead.
 
 The authenticated configuration must match the descriptor's environment and
-version. Binding, selected instance and consumed snapshot fields are validated
-before any refresh. A version is identity/diagnostic data, not a compatibility
-decision: additive fields are ignored, while an unsupported protocol or
-incompatible consumed shape fails. Protocol 2 alone is not a promise that a
-future server will work; its ticket, RPC and response contracts must still match.
+version. Binding, selected instance and consumed fields are validated before
+refresh. Additive fields are ignored. Protocol 2 alone does not guarantee a
+usable ticket, RPC or response shape. See the [environment descriptor](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/environment.ts),
+[ticket route](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/environmentHttp.ts),
+[ticket uses](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/auth.ts),
+[RPC methods](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/rpc.ts)
+and [provider snapshots](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/server.ts).
+[Qualification](../../../docs/architecture.md#qualification) separates source
+review and synthetic tests from authenticated reads.
 
-The contracts below were source-reviewed through **v0.1.11** (initial contract links anchored at `v0.1.7`). That review and the
-synthetic tests are not an authenticated live read. Historical live-read
-evidence and its limits belong in
-[architecture and qualification](../../../docs/architecture.md#qualification).
-
-- [Environment descriptor](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/environment.ts)
-- [Ticket routes](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/environmentHttp.ts)
-  and [ticket uses](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/auth.ts)
-- [Config/refresh RPC](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/rpc.ts)
-  and [provider snapshots](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/server.ts)
-- [Quota fields](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/providerUsageLimits.ts)
-
-T3 v0.1.11 still has no outside-agent MCP quota read. Prefer a suitable native
-MCP tool when a released server exposes one, then retire this helper rather
-than maintaining a parallel read path. The
-[v0.1.11 capability contract](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/orchestratorMcp.ts)
-has no usage field; an [upstream proposal](https://github.com/pingdotgg/t3code/pull/26439)
-is not evidence that a release includes it.
+T3 v0.1.12 exposes model selection through its [MCP capability contract](https://github.com/pingdotgg/t3code/blob/v0.1.12/packages/contracts/src/orchestratorMcp.ts),
+not an outside-agent quota read. Prefer a released native quota tool if one
+becomes available, then retire the helper. An [upstream proposal](https://github.com/pingdotgg/t3code/pull/26439)
+is not a callable interface.
 
 ## Read the intended environment
 
@@ -99,12 +87,13 @@ repositories and configuration snapshots. The directory must be accessible
 only to its owner. Capture stdout privately: it contains the bearer credential.
 
 **Never omit `--scope`: T3 otherwise grants broad administrative defaults.**
-Also pass an explicit unique `--label` and a short `--ttl` appropriate to the
-batch — **`--ttl 1m`** (`60s`) is the recommended default on T3 `v0.1.11`+
-rather than issuing a longer session and calling `t3 auth session revoke`,
-because in `v0.1.11` `t3 auth session revoke` routes through the running server
-by minting a temporary 2-minute `access:write` bearer (wider than
-`orchestration:read`). Do not omit `--ttl`, which defaults to 30 days.
+Use a unique `--label` and a short explicit TTL (the default is 30 days).
+For an immediate read use **`--ttl 1m`** and let it expire. In v0.1.11
+and v0.1.12, **when a server is running**, explicit revocation uses a temporary
+two-minute `access:write` session and attempts to revoke that session on exit;
+without a running server the CLI uses a locked local path. Neither is needed for
+normal cleanup of the one-minute read. [Session commands](https://github.com/pingdotgg/t3code/blob/v0.1.12/apps/server/src/cli/auth.ts)
+and [running-server client](https://github.com/pingdotgg/t3code/blob/v0.1.12/apps/server/src/cli/runningServer.ts).
 
 ```sh
 (umask 077; set -C; t3 auth session issue \
@@ -124,24 +113,27 @@ credential file and temporary directory and let the `1m` `orchestration:read`
 session expire naturally. Do not treat stdout or a timeout as proof that a
 reader has exited; close any surviving reader process before cleaning up.
 
-For longer-lived sessions (such as multi-minute batches or 30-day device/client
-grants that must be terminated early), use T3's native revocation commands in
-the same data root:
+For an issued longer-lived quota-reader session (such as a multi-minute batch
+that must be terminated early), use T3's native revocation commands in the
+same data root on that reader's `T3_LIMITS_SESSION_ID` only:
 
 ```sh
 t3 auth session revoke --base-dir "$T3_DATA_ROOT" "$T3_LIMITS_SESSION_ID"
 t3 auth session list --base-dir "$T3_DATA_ROOT" --json
 ```
 
-Verify that the **exact session ID is absent** from the active list when
+Do not apply this recipe to a T3 Connect device session: in v0.1.12, revoking a
+device session can also revoke device trust and its other sessions
+([revoke command](https://github.com/pingdotgg/t3code/blob/v0.1.12/apps/server/src/cli/auth.ts#L348-L367),
+[running-server client](https://github.com/pingdotgg/t3code/blob/v0.1.12/apps/server/src/cli/runningServer.ts#L43-L55)).
+Verify that the **exact reader session ID is absent** from the active list when
 revoking explicitly. If issuance or a read has an uncertain outcome, reconcile
 the recorded session ID or unique batch label before another attempt; do not
 blindly issue a replacement while a reader process or private file remains.
 
 The helper never creates, stores, renews or revokes credentials; neither plugin
 removal nor a finished command revokes a supplied session.
-[Audience boundary](https://github.com/pingdotgg/t3code/blob/v0.1.11/docs/internals/environment-auth.md),
-[native session commands](https://github.com/pingdotgg/t3code/blob/v0.1.11/apps/server/src/cli/auth.ts).
+[Audience boundary](https://github.com/pingdotgg/t3code/blob/v0.1.11/docs/internals/environment-auth.md).
 
 ## Snapshots and explicit refresh
 
@@ -173,16 +165,23 @@ network/RPC read, not the provider's underlying work.
 - `accounts[]`: instance ID, driver, optional display name, enabled/installed,
   version/status, authentication identity/status, provider `checkedAt`, and
   optional availability/message fields.
-- `accounts[].usageLimits`: `null` for unknown, or native quota `checkedAt`,
-  all `windows[]`, optional published `unavailable` and reset-credit count/expiry.
-  Each window preserves ID/kind/label, `usedPercent`, derived
+- `accounts[].usageLimits`: `null` for unknown, otherwise quota `checkedAt`,
+  `windows[]`, optional published `unavailable`, and optional `resetCredits`.
+  Each window includes ID, kind, label, `usedPercent`, derived
   `remainingPercent = 100 - usedPercent`, and optional reset/duration fields.
+  The reader does not return native window `modelIds` or `providerIds`; do not
+  infer model-specific coverage when the projected fields cannot distinguish it.
+- `usageLimits.resetCredits.availableCount` is a nonnegative integer counting
+  **manual reset entitlements**; `nextExpiresAt` is optional. Zero reports no
+  resets available; an absent object reports no count. Neither value measures
+  separately banked usage, and a positive count does not mean usage will
+  continue after a plan window is exhausted. The reader does not expose reset
+  IDs/options or redeem a reset. See [native quota fields](https://github.com/pingdotgg/t3code/blob/v0.1.12/packages/contracts/src/providerUsageLimits.ts)
+  and [T3's Limits UI](https://github.com/pingdotgg/t3code/blob/v0.1.12/docs/user/usage.md#track-subscription-limits).
 
-Missing limits are neither zero use nor unlimited. Check all applicable windows;
-do not sum unlike windows/providers or double-count shared account allowance.
-Provider `ready` is not proof of spare quota. External usage hubs/pooled Limits
-sources are **not** included. Reset counts are reported, never consumed.
-[Native fields](https://github.com/pingdotgg/t3code/blob/v0.1.0/packages/contracts/src/providerUsageLimits.ts#L20-L70).
+Check all applicable windows; do not sum unlike windows or double-count shared
+account allowance. Provider `ready` is not spare quota. Pooled or external
+Limits sources are not included; an unknown allowance is neither zero nor unlimited.
 
 Errors instead return `schemaVersion: 1` and `error: {code, message}` with
 optional `error.details`. For descriptor/protocol rejections, details include a sanitized

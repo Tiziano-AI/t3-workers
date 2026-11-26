@@ -47,23 +47,21 @@ server process has restarted on that version.
 
 ### Local scripting is a narrower route
 
-Released v0.1.2 provides native `t3 thread start/send/show/list` for scripts on the
-server's host. Inspect the selected executable and T3 home before using it;
-an update or new grant is not an automatic preflight. Keep MCP as the chief's
-operating surface: the CLI does not expose idle-first launch, model options
-such as effort/tier, caller-supplied retry keys, interruption, or question
-responses. Its `send` always queues. After an uncertain dispatch, reconcile the
-existing thread/timeline rather than repeating the command blindly.
-[Native scripting guide](https://github.com/pingdotgg/t3code/blob/v0.1.2/docs/user/outside-agents.md#scripts-on-the-host)
+On the server's host, v0.1.12 provides `t3 thread start/send/show/list`.
+`start` accepts a message, paired `--provider` and `--model`, repeatable
+`--option id=value` and a worktree/branch choice. It does **not** prepare an
+idle worker for readback before dispatch. `send` always queues; the CLI offers
+no caller-supplied retry keys, interruption or question responses. Reconcile
+an uncertain dispatch from the existing thread/timeline. Use MCP for the
+outside chief's launch–verify–send cycle, not a wrapper around the CLI.
 
-These thread commands create a **host-owner/full-access session**, distinct
-from MCP OAuth and the quota reader's temporary read-only session. They normally
-attempt revocation on exit, but cleanup is not guaranteed; the underlying TTL
-is 30 days. Even `show`/`list` are not credential-free reads, and process exit
-does not prove revocation. Do not use this route as the quota reader's session
-recipe or add a wrapper to imitate the missing MCP controls.
-[CLI lifecycle](https://github.com/pingdotgg/t3code/blob/v0.1.2/apps/server/src/cli/thread.ts),
-[session lifetime](https://github.com/pingdotgg/t3code/blob/v0.1.2/apps/server/src/auth/EnvironmentAuth.ts#L72-L86)
+These commands, even `show` and `list`, create a host-owner/full-access MCP
+session. They attempt revocation on exit; process exit does not prove it.
+The underlying session TTL is 30 days. This grant is neither the chief's OAuth
+grant nor the quota reader's temporary read-only session. Check the selected
+executable and T3 data root first; do not issue a new grant just to test the
+route. [Thread CLI](https://github.com/pingdotgg/t3code/blob/v0.1.12/apps/server/src/cli/thread.ts),
+[session lifetime](https://github.com/pingdotgg/t3code/blob/v0.1.2/apps/server/src/auth/EnvironmentAuth.ts#L72-L86).
 
 ## Register through the native chief
 
@@ -147,17 +145,20 @@ shapes. This guide does not enforce host controls.
 
 ### Grants expire
 
-A chief's MCP sign-in lasts **30 days** from approval, and so does each link
-between environments. Neither renews itself, and in 0.1.6 the sign-in flow
-cannot make either longer: it issues a fixed 30-day session and no refresh
-token. A longer-lived token minted on the host with `t3 auth session issue` is
+A chief's MCP sign-in lasts **30 days** from approval and does not renew
+itself: the sign-in flow issues a fixed 30-day session and no refresh token.
+Each link between environments also uses a 30-day sign-in, but in v0.1.12 a
+current peer link **renews through use**; an unused link or a link to an older
+peer can still expire and require pairing again
+([v0.1.12 linked-environment guide](https://github.com/pingdotgg/t3code/blob/v0.1.12/docs/user/remote-access.md#L471-L478)).
+A longer-lived token minted on the host with `t3 auth session issue` is
 no substitute: T3's MCP endpoint refuses it unless it is minted as an agent
 sign-in, and even then it carries no signed permission ceiling, so T3 caps it
 at Supervised, and a chief could send it only as the static `Authorization`
 header this guide rules out. When a grant lapses, the chief's calls or the
 link's calls fail until a person approves again: the chief's sign-in through
-the native login flow, a link with a new pairing code from the linked machine.
-`t3_environment_links` shows each link's `expiresAt`, and on the host
+the native login flow, an expired link with a new pairing code from the linked
+machine. `t3_environment_links` shows each link's `expiresAt`, and on the host
 `t3 auth session list` shows each agent sign-in's `issued` and `expires`
 times. A chief whose connection is optional at startup keeps working without
 T3 once its sign-in lapses, so check the connection rather than inferring it
@@ -205,11 +206,12 @@ at any time before expiry rather than after calls fail:
    `t3 auth session revoke <session-id>` against the running server's T3 home
    or under **Settings → Sharing & access**.
 
-A link renews the same way. Before its `expiresAt`, the person links that
-machine again with a new pairing code from it. T3 replaces the link's stored
-sign-in in place, so forwarded calls keep working; the old sign-in stays on
-the linked machine until it expires or is revoked there. As with any new link,
-a retry key used before it need not deduplicate after it.
+When a link needs manual renewal before its `expiresAt` (for instance, an
+unused link or an older peer), the person links that machine again with a new
+pairing code from it. T3 replaces the link's stored sign-in in place, so
+forwarded calls keep working; the old sign-in stays on the linked machine
+until it expires or is revoked there. As with any new link, a retry key used
+before it need not deduplicate after it.
 [Renew a link](https://github.com/pingdotgg/t3code/blob/v0.1.6/docs/user/remote-access.md#link-another-environment),
 [linking again](https://github.com/pingdotgg/t3code/blob/v0.1.6/apps/server/src/peer/PeerLinks.ts#L442-L478)
 
