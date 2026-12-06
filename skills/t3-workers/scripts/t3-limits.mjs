@@ -86,7 +86,7 @@ function normalizeProvider(provider, token) {
     if (provider[key] !== undefined && provider[key] !== null) account[key] = cleanText(provider[key], token);
   }
   if (account.availability !== undefined && !['available', 'unavailable'].includes(account.availability)) throw incompatible();
-  for (const key of ['type', 'label', 'email', 'workspaceId']) {
+  for (const key of ['type', 'label', 'workspaceId']) {
     if (provider.auth[key] !== undefined && provider.auth[key] !== null) account.auth[key] = cleanText(provider.auth[key], token);
   }
   if (provider.usageLimits === undefined || provider.usageLimits === null) return account;

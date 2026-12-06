@@ -13,13 +13,11 @@ state. This repository owns the reusable operating method and plugin packaging.
   transport proxy, scheduler, worker registry, credential store or tool catalog.
 - Add helper code only for a demonstrated caller gap and a supported source.
   In particular, a skill does not create a missing structured quota interface.
-- `plugins/t3-workflow-relay/` is a second, Claude-only plugin with one skill.
-  It serves a Claude Code chief inside a T3 thread, while the root plugin
-  serves an outside chief, so the two install into different homes and the
-  catalog lists them separately. Claude Code workflow scripts cannot import
-  code and are written per task, so the relay function is text the author
-  pastes; `tests/` runs it as the skill prints it. Both plugins share one
-  version and release commit.
+- `plugins/t3-workflow-relay/` is a legacy Claude-only companion plugin kept
+  only for compatibility with existing installs (retired for new workflows:
+  native Claude workflows use `agent()`, and cross-provider orchestration calls
+  T3's `delegate_task` directly). Both plugins share one version and release
+  commit while the legacy package remains in the tree.
 - Keep account, model, effort and workspace choices explicit. Unknown quota is
   not unlimited; spare allowance is not permission to substitute an account.
 - Reconcile uncertain effects before retrying. A wait timeout is not

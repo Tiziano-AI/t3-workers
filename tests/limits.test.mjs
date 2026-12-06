@@ -59,7 +59,7 @@ test('normalizer retains applicable windows but excludes unrelated configuration
   assert.equal(result.accounts[0].usageLimits.windows[1].remainingPercent, 0);
   assert.deepEqual(result.accounts[0].usageLimits.resetCredits, { availableCount: 2, nextExpiresAt: stamp });
   const text = JSON.stringify(result);
-  for (const privateValue of [TOKEN, 'credentialFingerprint', 'nextCreditId', 'externalUsage', 'runtimePaths', 'models', 'skills', 'profileId', 'action']) assert.ok(!text.includes(privateValue));
+  for (const privateValue of [TOKEN, 'credentialFingerprint', 'nextCreditId', 'externalUsage', 'runtimePaths', 'models', 'skills', 'profileId', 'action', 'test@example.invalid', '"email"']) assert.ok(!text.includes(privateValue));
 });
 
 test('unknown, unsupported and last-good limits preserve uncertainty and their own timestamp', () => {
