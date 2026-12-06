@@ -1,6 +1,6 @@
 {
   "name": "t3-workflow-relay",
-  "version": "0.1.0-alpha.14",
+  "version": "0.1.0-alpha.15",
   "description": "Run any agent of a Claude Code workflow on another T3 account or provider, in its own T3 thread.",
   "author": {
     "name": "Tiziano AI",
