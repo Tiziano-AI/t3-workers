@@ -38,9 +38,11 @@ in, repair a provider or grant more access.
    bundled Node command, its separately authorized read-only session and the
    authenticated **Usage → Limits** alternative. Default to the published
    snapshot, not `--refresh`. `resetCredits.availableCount` counts manual resets,
-   not spendable banked usage; the reader redeems nothing. Missing or stale
-   allowance is neither zero nor unlimited. Report consequential uncertainty;
-   it alone need not block bounded work or justify changing accounts.
+   not spendable banked usage; the reader redeems nothing. A window listing
+   `modelIds` or `providerIds` covers only those models. Missing, stale or
+   incompatible allowance is neither zero nor unlimited. Report consequential
+   uncertainty; it alone need not block bounded work or justify changing
+   accounts.
 4. Resolve the registered project through `t3_project_list` (page as needed)
    and `t3_project_read`, or use `scratch: true` alone for a new nonrepository
    folder. Pass **`modelSelection` and `runtimeMode` explicitly**. Where the

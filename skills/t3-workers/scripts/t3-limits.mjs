@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// T3-workaround: v0.1.12 · retire on #26439
+// T3-workaround: v0.1.15 · retire on #26439
 // A narrow client of T3's native protocol-2 quota snapshot, with no release allowlist.
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
@@ -69,53 +69,107 @@ function cleanText(value, token) {
   return text.slice(0, 2000);
 }
 
+// A contract failure inside one provider row. It names the reader's own field path, never the value.
+class RowIncompatible extends Error {
+  constructor(field) { super(field); this.field = field; }
+}
+const present = value => value !== undefined && value !== null;
+const identityText = (value, token) => {
+  if (typeof value !== 'string') return null;
+  const cleaned = cleanText(value, token);
+  return cleaned.length > 0 && cleaned === cleaned.trim() && !/\s/.test(cleaned) ? cleaned : null;
+};
+
 function normalizeProvider(provider, token) {
-  if (!object(provider) || !string(provider.instanceId) || !string(provider.driver) ||
-      typeof provider.enabled !== 'boolean' || typeof provider.installed !== 'boolean' ||
-      !['ready', 'warning', 'error', 'disabled'].includes(provider.status) || !iso(provider.checkedAt) ||
-      !object(provider.auth) || !['authenticated', 'unauthenticated', 'unknown'].includes(provider.auth.status)) throw incompatible();
+  const expect = (valid, field) => { if (!valid) throw new RowIncompatible(field); };
+  const text = (value, field) => { expect(typeof value === 'string', field); return cleanText(value, token); };
+  const keep = (target, key, value, field, valid) => { if (value !== undefined) { expect(valid(value), field); target[key] = value; } };
+  const ids = (value, field) => {
+    expect(Array.isArray(value), field);
+    return value.map((id, index) => { expect(string(id) && id.trim().length > 0, `${field}[${index}]`); return cleanText(id, token); });
+  };
+  expect(object(provider), 'account');
+  const instanceId = identityText(provider.instanceId, token);
+  expect(instanceId !== null, 'instanceId');
+  const driver = identityText(provider.driver, token);
+  expect(driver !== null, 'driver');
+  expect(typeof provider.enabled === 'boolean', 'enabled');
+  expect(typeof provider.installed === 'boolean', 'installed');
+  expect(['ready', 'warning', 'error', 'disabled'].includes(provider.status), 'status');
+  expect(iso(provider.checkedAt), 'checkedAt');
+  expect(object(provider.auth), 'auth');
+  expect(['authenticated', 'unauthenticated', 'unknown'].includes(provider.auth.status), 'auth.status');
   const account = {
-    instanceId: cleanText(provider.instanceId, token), driver: cleanText(provider.driver, token),
+    instanceId, driver,
     enabled: provider.enabled, installed: provider.installed,
-    version: provider.version == null ? null : cleanText(provider.version, token), status: provider.status,
+    version: provider.version == null ? null : text(provider.version, 'version'), status: provider.status,
     auth: { status: provider.auth.status }, checkedAt: provider.checkedAt,
     usageLimits: null,
   };
-  if (account.version !== null && !string(account.version)) throw incompatible();
+  expect(account.version === null || string(account.version), 'version');
   for (const key of ['displayName', 'availability', 'unavailableReason', 'message']) {
-    if (provider[key] !== undefined && provider[key] !== null) account[key] = cleanText(provider[key], token);
+    if (present(provider[key])) account[key] = text(provider[key], key);
   }
-  if (account.availability !== undefined && !['available', 'unavailable'].includes(account.availability)) throw incompatible();
+  expect(account.availability === undefined || ['available', 'unavailable'].includes(account.availability), 'availability');
+  // Email, profile and credential identifiers are deliberately not returned.
   for (const key of ['type', 'label', 'workspaceId']) {
-    if (provider.auth[key] !== undefined && provider.auth[key] !== null) account.auth[key] = cleanText(provider.auth[key], token);
+    if (present(provider.auth[key])) account.auth[key] = text(provider.auth[key], `auth.${key}`);
   }
-  if (provider.usageLimits === undefined || provider.usageLimits === null) return account;
+  if (!present(provider.usageLimits)) return account;
   const native = provider.usageLimits;
-  if (!object(native) || !iso(native.checkedAt) || !Array.isArray(native.windows)) throw incompatible();
-  const limits = { checkedAt: native.checkedAt, windows: native.windows.map(window => {
-    if (!object(window) || !string(window.id) || !['session', 'weekly', 'monthly', 'other'].includes(window.kind) ||
-        !string(window.label) || !Number.isFinite(window.usedPercent) || window.usedPercent < 0 || window.usedPercent > 100) throw incompatible();
+  expect(object(native), 'usageLimits');
+  expect(iso(native.checkedAt), 'usageLimits.checkedAt');
+  expect(Array.isArray(native.windows), 'usageLimits.windows');
+  const limits = { checkedAt: native.checkedAt, windows: native.windows.map((window, index) => {
+    const at = `usageLimits.windows[${index}]`;
+    expect(object(window), at);
+    expect(string(window.id), `${at}.id`);
+    expect(['session', 'weekly', 'monthly', 'other'].includes(window.kind), `${at}.kind`);
+    expect(string(window.label), `${at}.label`);
+    expect(Number.isFinite(window.usedPercent) && window.usedPercent >= 0 && window.usedPercent <= 100, `${at}.usedPercent`);
     const result = {
       id: cleanText(window.id, token), kind: window.kind, label: cleanText(window.label, token),
       usedPercent: window.usedPercent, remainingPercent: 100 - window.usedPercent,
     };
-    optional(result, 'resetsAt', window.resetsAt, iso);
-    optional(result, 'windowDurationMins', window.windowDurationMins, v => Number.isInteger(v) && v >= 0);
+    keep(result, 'resetsAt', window.resetsAt, `${at}.resetsAt`, iso);
+    keep(result, 'windowDurationMins', window.windowDurationMins, `${at}.windowDurationMins`, v => Number.isInteger(v) && v >= 0);
+    // Present scopes restrict the window (intersection when both are present); absent means unscoped.
+    if (window.modelIds !== undefined) result.modelIds = ids(window.modelIds, `${at}.modelIds`);
+    if (window.providerIds !== undefined) result.providerIds = ids(window.providerIds, `${at}.providerIds`);
     return result;
   }) };
-  if (native.resetCredits !== undefined && native.resetCredits !== null) {
+  // Both are passed through only when published: absence is unknown, not false.
+  keep(limits, 'zeroSpendCap', native.zeroSpendCap, 'usageLimits.zeroSpendCap', v => typeof v === 'boolean');
+  keep(limits, 'needsUsageAccess', native.needsUsageAccess, 'usageLimits.needsUsageAccess', v => v === true);
+  if (native.resetCredits !== undefined) {
     const credits = native.resetCredits;
-    if (!object(credits) || !Number.isInteger(credits.availableCount) || credits.availableCount < 0) throw incompatible();
+    expect(object(credits), 'usageLimits.resetCredits');
+    expect(Number.isInteger(credits.availableCount) && credits.availableCount >= 0, 'usageLimits.resetCredits.availableCount');
     limits.resetCredits = { availableCount: credits.availableCount };
-    optional(limits.resetCredits, 'nextExpiresAt', credits.nextExpiresAt, iso);
+    keep(limits.resetCredits, 'nextExpiresAt', credits.nextExpiresAt, 'usageLimits.resetCredits.nextExpiresAt', iso);
   }
-  if (native.unavailable !== undefined && native.unavailable !== null) {
-    if (!object(native.unavailable) || !['unsupported', 'probeFailed'].includes(native.unavailable.reason)) throw incompatible();
+  if (native.unavailable !== undefined) {
+    expect(object(native.unavailable), 'usageLimits.unavailable');
+    expect(['unsupported', 'probeFailed'].includes(native.unavailable.reason), 'usageLimits.unavailable.reason');
     limits.unavailable = { reason: native.unavailable.reason };
-    if (native.unavailable.message !== undefined) limits.unavailable.message = cleanText(native.unavailable.message, token);
+    if (native.unavailable.message !== undefined) limits.unavailable.message = text(native.unavailable.message, 'usageLimits.unavailable.message');
   }
+  // credentialFingerprint and external hub links are never returned: a fingerprint is per sign-in, not account identity.
   account.usageLimits = limits;
   return account;
+}
+
+// One malformed row must not hide its siblings. Its entry carries no validated fields beyond usable identity text.
+function normalizeAccount(provider, token) {
+  try { return normalizeProvider(provider, token); }
+  catch (error) {
+    if (!(error instanceof RowIncompatible)) throw error;
+    const identity = key => object(provider) ? identityText(provider[key], token) : null;
+    return {
+      instanceId: identity('instanceId'), driver: identity('driver'), usageLimits: null,
+      incompatible: { field: error.field, message: 'This account row does not match the native T3 quota client contract; its allowance is unknown.' },
+    };
+  }
 }
 
 // Echo an untrusted version only as plain release syntax, after redacting the known token and credential markers.
@@ -164,7 +218,7 @@ export function normalizeConfig(config, { url, token, instanceId, refreshRequest
   if (instanceId !== undefined && providers.length !== 1) throw incompatible();
   return {
     schemaVersion: 1, source: { url, ...environment }, readAt, refreshRequested,
-    accounts: providers.map(provider => normalizeProvider(provider, token)),
+    accounts: providers.map(provider => normalizeAccount(provider, token)),
   };
 }
 
@@ -275,8 +329,10 @@ export async function readLimits({ url = 'http://127.0.0.1:3773', token, instanc
     const expected = { expectedEnvironmentId: descriptor.environmentId, expectedServerVersion: descriptor.serverVersion };
     let config = await rpc.request('server.getConfig');
     // Validate the binding before refresh: an unknown instance otherwise refreshes silently.
-    normalizeConfig(config, { url, token, instanceId, ...expected });
+    const before = normalizeConfig(config, { url, token, instanceId, ...expected });
     if (refresh) {
+      // Probe only when at least one selected row can be read back afterwards.
+      if (!before.accounts.some(account => !account.incompatible)) throw incompatible();
       const refreshed = await rpc.request('server.refreshProviders', instanceId !== undefined ? { instanceId } : {});
       if (!object(refreshed) || !Array.isArray(refreshed.providers)) throw incompatible();
       config = await rpc.request('server.getConfig');
@@ -290,11 +346,22 @@ export async function readLimits({ url = 'http://127.0.0.1:3773', token, instanc
 export function formatText(result) {
   const lines = [`T3 ${result.source.serverVersion} · ${result.source.label ?? result.source.environmentId}`, `Read: ${result.readAt}; refresh requested: ${result.refreshRequested ? 'yes' : 'no'}. Latest upstream probe outcome is not established by this read.`];
   for (const account of result.accounts) {
+    if (account.incompatible) {
+      lines.push(`\n${account.instanceId ?? 'Unidentified instance'} · ${account.driver ?? 'unknown driver'} · incompatible row`);
+      lines.push(`  Capacity: unknown; ${account.incompatible.field} does not match the native contract`);
+      continue;
+    }
     lines.push(`\n${account.displayName ?? account.instanceId} [${account.instanceId}] · ${account.driver} · ${account.status} · auth ${account.auth.status}`);
     const limits = account.usageLimits;
     lines.push(`  Provider checked: ${account.checkedAt}; limits checked: ${limits?.checkedAt ?? 'unknown'}`);
     if (!limits || limits.windows.length === 0) lines.push('  Capacity: unknown');
-    for (const window of limits?.windows ?? []) lines.push(`  ${window.label}: ${window.remainingPercent}% remaining (${window.usedPercent}% used)${window.resetsAt ? `; resets ${window.resetsAt}` : ''}`);
+    for (const window of limits?.windows ?? []) {
+      const list = ids => ids.length ? ids.join(', ') : 'none';
+      const scope = [window.modelIds && `models ${list(window.modelIds)}`, window.providerIds && `providers ${list(window.providerIds)}`].filter(Boolean);
+      lines.push(`  ${window.label}${scope.length ? ` (only ${scope.join('; ')})` : ''}: ${window.remainingPercent}% remaining (${window.usedPercent}% used)${window.resetsAt ? `; resets ${window.resetsAt}` : ''}`);
+    }
+    if (limits?.needsUsageAccess) lines.push('  Usage access not allowed in T3; limits not read');
+    if (limits?.zeroSpendCap) lines.push('  Monthly extra-usage spend cap: $0 (no monthly spend percentage window)');
     if (limits?.unavailable) lines.push(`  ${limits.unavailable.reason}${limits.unavailable.message ? `: ${limits.unavailable.message}` : ''}`);
     if (limits?.resetCredits) lines.push(`  Manual resets available: ${limits.resetCredits.availableCount} (not redeemed)`);
   }

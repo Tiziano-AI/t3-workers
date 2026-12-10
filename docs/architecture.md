@@ -104,7 +104,9 @@ third-party quota API. It checks identity and orchestration protocol 2 before
 sending a session token, always requests an RPC-only ticket, then validates
 the environment/version binding and consumed fields. Server version is
 diagnostic identity data, not an allowlist or a semver compatibility promise.
-Incompatible contracts fail; additive fields are ignored. Prefer a suitable
+Incompatible identity, binding or envelope contracts fail; an incompatible
+account row becomes an explicit unknown entry beside its valid siblings;
+additive fields are ignored. Prefer a suitable
 native quota tool if a released T3 server exposes one, then retire this adapter
 rather than maintaining two ways to read the same data. The
 [v0.1.12 MCP capability contract](https://github.com/pingdotgg/t3code/blob/v0.1.12/packages/contracts/src/orchestratorMcp.ts)
@@ -175,7 +177,8 @@ worker cycle. The v0.1.2 quota/snapshot and auth/ticket contracts are
 source-compatible.
 Those are historical transport checks, not current support for the broader
 legacy ticket route. Current synthetic tests cover contract admission across
-release numbers, incompatible consumed fields, no broad-ticket fallback,
+release numbers, per-row isolation of incompatible consumed fields, preserved
+spend-cap, usage-access and window-scope fields, no broad-ticket fallback,
 and rejection of malformed identity, incompatible protocol and the wrong
 environment before credential transmission. Those tests alone establish
 neither live transport nor selection by an installed chief.
@@ -205,6 +208,13 @@ all-provider behavior, installed-plugin selection or a full worker lifecycle.
 After the reader exited, its single temporary read-only session was revoked
 and verified absent from the active list, then its private temporary material
 was removed.
+
+On 10 December 2026, the per-row source reader passed authenticated
+v0.1.15/protocol 2 snapshot reads without refresh or inference. Every returned
+row was compatible. On one native configuration, its output matched the
+previous release apart from a newly returned `needsUsageAccess`. That read
+published no window scopes or spend-cap flags, so those fields rest on the
+synthetic tests and the tagged contract.
 
 An independent read-only v0.1.2 acceptance check exercised live discovery,
 model search and recovery of an existing worker's configuration and state.

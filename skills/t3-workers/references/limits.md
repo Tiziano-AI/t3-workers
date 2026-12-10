@@ -1,6 +1,6 @@
 # Quota reader
 
-<!-- T3-workaround: v0.1.12 · retire on #26439 -->
+<!-- T3-workaround: v0.1.15 · retire on #26439 -->
 
 Use `scripts/t3-limits.mjs` relative to this skill's directory when the chief
 needs structured native-provider allowance. It requires **Node.js 22.15+**,
@@ -20,9 +20,10 @@ without the RPC-only route, including 0.1.0–0.1.2, are no longer supported by
 this reader; use T3's own UI instead.
 
 The authenticated configuration must match the descriptor's environment and
-version. Binding, selected instance and consumed fields are validated before
-refresh. Additive fields are ignored. Protocol 2 alone does not guarantee a
-usable ticket, RPC or response shape. See the [environment descriptor](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/environment.ts),
+version. Binding and the selected instance are validated before refresh; each
+account row's consumed fields are validated on their own, so one incompatible
+row does not hide the others. Additive fields are ignored. Protocol 2 alone
+does not guarantee a usable ticket, RPC or response shape. See the [environment descriptor](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/environment.ts),
 [ticket route](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/environmentHttp.ts),
 [ticket uses](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/auth.ts),
 [RPC methods](https://github.com/pingdotgg/t3code/blob/v0.1.11/packages/contracts/src/rpc.ts)
@@ -141,7 +142,8 @@ The default reads `server.getConfig`; it requests no provider probe. Add
 `--refresh` only when a native status refresh is appropriate and authorized.
 It invokes `server.refreshProviders`, awaits it, then reads the published
 snapshot again. A selected instance is validated before refresh; unknown IDs
-are not allowed to turn into an unintended all-provider operation.
+are not allowed to turn into an unintended all-provider operation. No refresh
+is sent when no selected row is readable (including an empty selection or all-incompatible rows), since nothing could be read back.
 
 Native refresh can launch status-probing runtimes/contact providers without an
 inference prompt. It respects native caches. The reader never asks T3 to reload
@@ -165,12 +167,35 @@ network/RPC read, not the provider's underlying work.
 - `accounts[]`: instance ID, driver, optional display name, enabled/installed,
   version/status, authentication identity/status, provider `checkedAt`, and
   optional availability/message fields.
+- `accounts[].incompatible`: present only on a row that does not match the
+  consumed contract. Such an entry carries just `instanceId` and `driver`
+  (each `null` when unusable), `usageLimits: null` and
+  `incompatible: {field, message}`, where `field` is the first failing path
+  in that row, such as `usageLimits.windows[1].usedPercent`. Its allowance is
+  unknown, never zero; it has no status, authentication or windows to compare.
+  Other rows in the same snapshot are complete and unaffected.
 - `accounts[].usageLimits`: `null` for unknown, otherwise quota `checkedAt`,
-  `windows[]`, optional published `unavailable`, and optional `resetCredits`.
-  Each window includes ID, kind, label, `usedPercent`, derived
-  `remainingPercent = 100 - usedPercent`, and optional reset/duration fields.
-  The reader does not return native window `modelIds` or `providerIds`; do not
-  infer model-specific coverage when the projected fields cannot distinguish it.
+  `windows[]`, and optional `zeroSpendCap`, `needsUsageAccess`, published
+  `unavailable` and `resetCredits`. Each window includes ID, kind, label,
+  `usedPercent`, derived `remainingPercent = 100 - usedPercent`, and optional
+  reset/duration fields.
+- Window `modelIds` and `providerIds` are returned exactly as published. A
+  present `modelIds` list restricts that window to those model IDs, and a
+  present `providerIds` list restricts it to models whose slug prefix before
+  `/` names one of those providers; when both lists are present, a model must
+  match both. An absent list means the window is not restricted on that
+  dimension. A model-scoped window is not the account's general allowance. See
+  [model scoping](https://github.com/pingdotgg/t3code/blob/v0.1.15/packages/shared/src/usageLimits.ts#L27-L43).
+- `zeroSpendCap` is returned only when published: `true` reports a $0 monthly
+  extra-usage spend cap (no monthly spend percentage window, though other plan
+  windows such as session or weekly may still be present); a published `false`
+  says only that no $0 cap is reported. `needsUsageAccess: true`
+  reports that the user has not allowed T3 to read this provider's usage, so
+  no windows were read; it is neither an unsupported account nor a spend cap. An absent field is
+  unknown, not `false`. See the [v0.1.15 quota fields](https://github.com/pingdotgg/t3code/blob/v0.1.15/packages/contracts/src/providerUsageLimits.ts#L13-L68).
+- `credentialFingerprint`, external usage links and reset credit IDs are never
+  returned. A fingerprint identifies a sign-in, not an account, and must not
+  anchor account identity.
 - `usageLimits.resetCredits.availableCount` is a nonnegative integer counting
   **manual reset entitlements**; `nextExpiresAt` is optional. Zero reports no
   resets available; an absent object reports no count. Neither value measures
@@ -184,17 +209,20 @@ account allowance. Provider `ready` is not spare quota. Pooled or external
 Limits sources are not included; an unknown allowance is neither zero nor unlimited.
 
 Errors instead return `schemaVersion: 1` and `error: {code, message}` with
-optional `error.details`. For descriptor/protocol rejections, details include a sanitized
-`observedServerVersion` (or `null`), `observedOrchestrationProtocolVersion`,
-`supportedOrchestrationProtocolVersion` and `tokenSent`; inspect the latter to distinguish
-pre-auth admission from the authenticated configuration check. Exit codes:
-`0` successful snapshot, `2` invalid input/auth source or missing instance,
-`3` HTTP/transport failure, `4` unsupported/incompatible protocol, shape or identity,
-`5` native RPC rejection, `6` deadline. Successful reads may contain unknown,
-unsupported or exhausted quotas; those are data, not command failures. Error
-codes distinguish the failing step without dumping server config, raw RPC
-frames, tokens or stack traces. No provider/account fallback is performed.
-`UNSUPPORTED_PROTOCOL` names a protocol mismatch; `INCOMPATIBLE_RESPONSE` names
-a malformed identity or consumed response. `ENVIRONMENT_MISMATCH` names a
-changed or incorrectly selected environment/version. A ticket HTTP failure
-never retries on the broader ticket route.
+optional `error.details`. For descriptor/protocol rejections, details include a
+sanitized `observedServerVersion` (or `null`),
+`observedOrchestrationProtocolVersion`, `supportedOrchestrationProtocolVersion`
+and `tokenSent`; inspect the latter to distinguish pre-auth admission from the
+authenticated configuration check. Exit codes: `0` successful snapshot,
+including one with incompatible rows, `2` invalid input/auth source or missing
+instance, `3` HTTP/transport failure, `4` unsupported/incompatible protocol,
+shape or identity, `5` native RPC rejection, `6` deadline. Successful reads may
+contain unknown, unsupported or exhausted quotas and incompatible rows; those
+are data, not command failures. Error codes distinguish the failing step without
+dumping server config, raw RPC frames, tokens or stack traces. No
+provider/account fallback is performed. `UNSUPPORTED_PROTOCOL` names a protocol
+mismatch; `INCOMPATIBLE_RESPONSE` names a malformed identity, envelope, ticket
+or frame, or a requested refresh with no readable selected row.
+`ENVIRONMENT_MISMATCH` names a changed or incorrectly selected
+environment/version. A ticket HTTP failure never retries on the broader ticket
+route.

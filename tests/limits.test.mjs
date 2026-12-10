@@ -77,10 +77,10 @@ test('unknown, unsupported and last-good limits preserve uncertainty and their o
   assert.equal(normalizeConfig(native).accounts[0].usageLimits.unavailable.reason, 'unsupported');
 });
 
-test('invalid percentages, protocol drift, and missing selected instance are meaningful errors', () => {
+test('invalid percentages mark their row incompatible; protocol drift and missing selected instance are errors', () => {
   for (const percentage of [-1, 101, '20', null]) {
     const native = config(); native.providers[0].usageLimits.windows[0].usedPercent = percentage;
-    assert.throws(() => normalizeConfig(native), { code: 'INCOMPATIBLE_RESPONSE' });
+    assert.deepEqual(normalizeConfig(native).accounts[0].incompatible.field, 'usageLimits.windows[0].usedPercent');
   }
   const drift = config(); drift.environment.orchestrationProtocolVersion = 3;
   assert.throws(() => normalizeConfig(drift), { code: 'UNSUPPORTED_PROTOCOL' });
@@ -544,4 +544,181 @@ test('human text output renders manual reset entitlements for positive, zero and
   assert.ok(positiveText.includes('  Manual resets available: 2 (not redeemed)'));
   assert.ok(zeroText.includes('  Manual resets available: 0 (not redeemed)'));
   assert.ok(!absentText.includes('Manual resets available'));
+});
+
+const incompatibleMessage = 'This account row does not match the native T3 quota client contract; its allowance is unknown.';
+
+test('one incompatible row is isolated as an explicit unknown while every valid sibling survives unchanged', () => {
+  const valid = normalizeConfig(config(), { token: TOKEN, readAt: stamp }).accounts[0];
+  const native = config();
+  const broken = { ...provider(), instanceId: 'codex-two', displayName: `Broken ${TOKEN}` };
+  broken.usageLimits.windows[1].usedPercent = `${TOKEN}%`;
+  native.providers = [provider(), broken, { ...provider(), instanceId: 'codex-three' }];
+  const result = normalizeConfig(native, { token: TOKEN, readAt: stamp });
+  assert.equal(result.accounts.length, 3);
+  assert.deepEqual(result.accounts[0], valid);
+  assert.deepEqual(result.accounts[2], { ...valid, instanceId: 'codex-three' });
+  // No status, auth, version or partial windows: nothing can be read as valid or as zero allowance.
+  assert.deepEqual(result.accounts[1], {
+    instanceId: 'codex-two', driver: 'codex', usageLimits: null,
+    incompatible: { field: 'usageLimits.windows[1].usedPercent', message: incompatibleMessage },
+  });
+  const text = formatText(result);
+  assert.match(text, /codex-two · codex · incompatible row\n {2}Capacity: unknown; usageLimits\.windows\[1\]\.usedPercent does not match the native contract/);
+  for (const rendered of [JSON.stringify(result), text]) {
+    assert.ok(!rendered.includes(TOKEN));
+    assert.ok(!rendered.includes('Broken'));
+  }
+});
+
+test('each consumed row field names its own failure without echoing the value', () => {
+  for (const [field, mutate] of [
+    ['account', () => null],
+    ['account', () => ['not', 'a', 'row']],
+    ['instanceId', p => ({ ...p, instanceId: 7 })],
+    ['instanceId', p => ({ ...p, instanceId: ' \t\n' })],
+    ['instanceId', p => ({ ...p, instanceId: ' codex-one ' })],
+    ['driver', p => ({ ...p, driver: '' })],
+    ['driver', p => ({ ...p, driver: ' \t' })],
+    ['enabled', p => ({ ...p, enabled: 'true' })],
+    ['status', p => ({ ...p, status: 'healthy' })],
+    ['checkedAt', p => ({ ...p, checkedAt: 'yesterday' })],
+    ['auth', p => ({ ...p, auth: null })],
+    ['auth.status', p => ({ ...p, auth: { status: TOKEN } })],
+    ['auth.label', p => ({ ...p, auth: { ...p.auth, label: 7 } })],
+    ['version', p => ({ ...p, version: '' })],
+    ['availability', p => ({ ...p, availability: 'sometimes' })],
+    ['usageLimits', p => ({ ...p, usageLimits: [] })],
+    ['usageLimits.checkedAt', p => ({ ...p, usageLimits: { ...p.usageLimits, checkedAt: TOKEN } })],
+    ['usageLimits.windows', p => ({ ...p, usageLimits: { ...p.usageLimits, windows: {} } })],
+    ['usageLimits.windows[0].kind', p => { p.usageLimits.windows[0].kind = 'hourly'; return p; }],
+    ['usageLimits.windows[1].resetsAt', p => { p.usageLimits.windows[1].resetsAt = 'soon'; return p; }],
+    ['usageLimits.resetCredits', p => ({ ...p, usageLimits: { ...p.usageLimits, resetCredits: null } })],
+    ['usageLimits.resetCredits.availableCount', p => ({ ...p, usageLimits: { ...p.usageLimits, resetCredits: { availableCount: -1 } } })],
+    ['usageLimits.unavailable', p => ({ ...p, usageLimits: { ...p.usageLimits, unavailable: null } })],
+    ['usageLimits.unavailable.reason', p => ({ ...p, usageLimits: { ...p.usageLimits, unavailable: { reason: 'quota' } } })],
+    ['usageLimits.unavailable.message', p => ({ ...p, usageLimits: { ...p.usageLimits, unavailable: { reason: 'probeFailed', message: null } } })],
+  ]) {
+    const native = config();
+    native.providers = [provider(), mutate(provider())];
+    const result = normalizeConfig(native, { token: TOKEN, readAt: stamp });
+    const [valid, broken] = result.accounts;
+    assert.equal(valid.incompatible, undefined, field);
+    assert.equal(valid.usageLimits.windows.length, 2, field);
+    assert.deepEqual(broken.incompatible, { field, message: incompatibleMessage }, field);
+    assert.equal(broken.usageLimits, null, field);
+    assert.equal(broken.instanceId, ['account', 'instanceId'].includes(field) ? null : 'codex-one', field);
+    assert.equal(broken.driver, ['account', 'driver'].includes(field) ? null : 'codex', field);
+    assert.ok(!JSON.stringify(result).includes(TOKEN), field);
+  }
+  assert.match(formatText(normalizeConfig({ ...config(), providers: [null] })), /Unidentified instance · unknown driver · incompatible row/);
+});
+
+test('zero spend cap, missing usage access and unpublished fields stay distinct', () => {
+  const limits = extra => ({ checkedAt: stamp, windows: [], ...extra });
+  const native = config();
+  native.providers = [
+    { ...provider(), instanceId: 'zero-cap', usageLimits: limits({ zeroSpendCap: true }) },
+    { ...provider(), instanceId: 'cap-not-zero', usageLimits: limits({ zeroSpendCap: false }) },
+    { ...provider(), instanceId: 'needs-access', usageLimits: limits({ needsUsageAccess: true }) },
+    { ...provider(), instanceId: 'unpublished', usageLimits: limits() },
+    { ...provider(), instanceId: 'unknown', usageLimits: undefined },
+    { ...provider(), instanceId: 'cap-null', usageLimits: limits({ zeroSpendCap: null }) },
+    { ...provider(), instanceId: 'access-null', usageLimits: limits({ needsUsageAccess: null }) },
+    { ...provider(), instanceId: 'cap-malformed', usageLimits: limits({ zeroSpendCap: 'yes' }) },
+    { ...provider(), instanceId: 'access-false', usageLimits: limits({ needsUsageAccess: false }) },
+  ];
+  const result = normalizeConfig(native, { token: TOKEN, readAt: stamp });
+  const byId = Object.fromEntries(result.accounts.map(account => [account.instanceId, account]));
+  assert.deepEqual(byId['zero-cap'].usageLimits, limits({ zeroSpendCap: true }));
+  assert.deepEqual(byId['cap-not-zero'].usageLimits, limits({ zeroSpendCap: false }));
+  assert.deepEqual(byId['needs-access'].usageLimits, limits({ needsUsageAccess: true }));
+  assert.deepEqual(byId.unpublished.usageLimits, limits());
+  for (const id of ['zero-cap', 'cap-not-zero', 'needs-access', 'unpublished']) assert.equal(byId[id].incompatible, undefined);
+  assert.ok(!('needsUsageAccess' in byId['zero-cap'].usageLimits) && !('zeroSpendCap' in byId['needs-access'].usageLimits));
+  assert.equal(byId.unknown.usageLimits, null);
+  assert.equal(byId['cap-null'].incompatible.field, 'usageLimits.zeroSpendCap');
+  assert.equal(byId['access-null'].incompatible.field, 'usageLimits.needsUsageAccess');
+  assert.equal(byId['cap-malformed'].incompatible.field, 'usageLimits.zeroSpendCap');
+  assert.equal(byId['access-false'].incompatible.field, 'usageLimits.needsUsageAccess');
+  const text = formatText(result).split('\n\n');
+  const block = id => text.find(part => part.includes(`[${id}]`));
+  assert.ok(block('zero-cap').includes('Monthly extra-usage spend cap: $0 (no monthly spend percentage window)') && !block('zero-cap').includes('Usage access'));
+  assert.ok(block('needs-access').includes('Usage access not allowed in T3; limits not read') && !block('needs-access').includes('spend cap'));
+  for (const id of ['cap-not-zero', 'unpublished', 'unknown']) {
+    assert.ok(block(id).includes('Capacity: unknown') && !block(id).includes('spend cap') && !block(id).includes('Usage access'), id);
+  }
+});
+
+test('window model and provider scopes are preserved exactly, and absent scopes stay absent', () => {
+  const native = config();
+  native.providers[0].usageLimits = {
+    checkedAt: stamp, zeroSpendCap: true, credentialFingerprint: 'private-fingerprint',
+    windows: [
+      { id: 'weekly', kind: 'weekly', label: 'Weekly', usedPercent: 40 },
+      { id: 'weekly_scoped', kind: 'weekly', label: 'Scoped weekly', usedPercent: 94, modelIds: ['model-b', 'model-a'] },
+      { id: 'provider_scoped', kind: 'other', label: 'Provider pool', usedPercent: 10, providerIds: ['vendor-x'], modelIds: [] },
+      { id: 'redacted', kind: 'session', label: 'Session', usedPercent: 0, modelIds: [`model-${TOKEN}`] },
+    ],
+  };
+  const { windows, ...rest } = normalizeConfig(native, { token: TOKEN, readAt: stamp }).accounts[0].usageLimits;
+  assert.deepEqual(rest, { checkedAt: stamp, zeroSpendCap: true });
+  assert.deepEqual(windows.map(({ id, modelIds, providerIds }) => ({ id, modelIds, providerIds })), [
+    { id: 'weekly', modelIds: undefined, providerIds: undefined },
+    { id: 'weekly_scoped', modelIds: ['model-b', 'model-a'], providerIds: undefined },
+    { id: 'provider_scoped', modelIds: [], providerIds: ['vendor-x'] },
+    { id: 'redacted', modelIds: ['model-[redacted]'], providerIds: undefined },
+  ]);
+  for (const window of windows) {
+    for (const key of ['modelIds', 'providerIds']) if (window[key] === undefined) assert.ok(!(key in window));
+  }
+  const text = formatText(normalizeConfig(native, { token: TOKEN, readAt: stamp }));
+  assert.match(text, /\n {2}Weekly: 60% remaining/);
+  assert.match(text, /Scoped weekly \(only models model-b, model-a\): 6% remaining/);
+  assert.match(text, /Provider pool \(only models none; providers vendor-x\): 90% remaining/);
+  assert.ok(!text.includes(TOKEN) && !text.includes('private-fingerprint'));
+  for (const [scope, value, field] of [
+    ['modelIds', null, 'usageLimits.windows[0].modelIds'],
+    ['providerIds', null, 'usageLimits.windows[0].providerIds'],
+    ['modelIds', 'model-a', 'usageLimits.windows[0].modelIds'],
+    ['providerIds', [''], 'usageLimits.windows[0].providerIds[0]'],
+    ['providerIds', [' \t'], 'usageLimits.windows[0].providerIds[0]'],
+    ['modelIds', ['model-a', 7], 'usageLimits.windows[0].modelIds[1]'],
+  ]) {
+    const bad = config();
+    bad.providers[0].usageLimits.windows[0][scope] = value;
+    assert.equal(normalizeConfig(bad).accounts[0].incompatible.field, field);
+  }
+});
+
+test('a partly incompatible snapshot exits 0 and refreshes, but no refresh is sent when nothing selected is readable', async () => {
+  const broken = () => ({ ...provider(), instanceId: 'codex-two', usageLimits: { ...provider().usageLimits, windows: 'none' } });
+  const mixed = () => ({ ...config(), providers: [provider(), broken()] });
+  const partial = harness({ getConfig: mixed });
+  const result = await readLimits({ ...partial.options, refresh: true });
+  assert.deepEqual(partial.requests.map(r => [r.tag, r.payload]), [['server.getConfig', {}], ['server.refreshProviders', {}], ['server.getConfig', {}]]);
+  assert.deepEqual(result.accounts.map(a => [a.instanceId, a.incompatible?.field ?? null]), [['codex-one', null], ['codex-two', 'usageLimits.windows']]);
+  for (const [getConfig, instanceId] of [
+    [mixed, 'codex-two'],
+    [() => ({ ...config(), providers: [broken()] }), undefined],
+    [() => ({ ...config(), providers: [] }), undefined],
+  ]) {
+    const h = harness({ getConfig });
+    await assert.rejects(readLimits({ ...h.options, instanceId, refresh: true }), { code: 'INCOMPATIBLE_RESPONSE' });
+    assert.deepEqual(h.requests.map(r => r.tag), ['server.getConfig']);
+    assert.equal(h.sockets[0].closed, true);
+  }
+  // Without refresh, the selected incompatible row is the successful answer for that instance.
+  const stdout = output(), stderr = output();
+  const h = harness({ getConfig: mixed });
+  const exit = await main(['--instance', 'codex-two', '--json'], {
+    env: { T3_WORKERS_TOKEN: TOKEN }, stdout, stderr, readLimitsImpl: options => readLimits({ ...h.options, ...options }),
+  });
+  assert.equal(exit, 0);
+  assert.equal(stderr.text, '');
+  assert.deepEqual(JSON.parse(stdout.text).accounts, [{
+    instanceId: 'codex-two', driver: 'codex', usageLimits: null,
+    incompatible: { field: 'usageLimits.windows', message: incompatibleMessage },
+  }]);
+  assert.deepEqual(h.requests.map(r => r.tag), ['server.getConfig']);
 });

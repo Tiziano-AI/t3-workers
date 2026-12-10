@@ -125,7 +125,9 @@ selections are preserved.
   bundled [quota reader](skills/t3-workers/references/limits.md) uses T3's native client
   RPC with a separately authorized read-only session. It requires Node.js
   22.15+, **protocol 2 and the RPC-only ticket route**; consumed fields are
-  validated before returning data or refreshing. It
+  validated per account, so an incompatible row is returned as an explicit
+  unknown beside the others, and no refresh is sent when no selected row is
+  readable. It
   reports native account/window snapshots, not an automatic quota router;
   old values can survive a failed refresh. T3's authenticated **Usage → Limits** remains the
   fallback when no reader credential is available. Installing the plugin does
