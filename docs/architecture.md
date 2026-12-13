@@ -56,16 +56,19 @@ support and surviving effects. These controls were already present in the
 v0.1.6 contract but omitted from this method; the v0.1.7 source review repaired
 that omission, not a missing T3 capability.
 
-The host's v0.1.12 thread CLI can select a model and its options but starts
-work with a message; it cannot verify an idle worker before dispatch or supply
-caller-owned retry keys. MCP remains the chief surface. [Local scripting](../skills/t3-workers/references/setup.md#local-scripting-is-a-narrower-route)
-describes the CLI's host-owner session and recovery limits.
+Use MCP for the chief. In v0.1.16 the [host CLI](../skills/t3-workers/references/setup.md#local-scripting-is-a-narrower-route)
+starts work before an idle readback, has no caller-owned retry keys and
+can answer a pending question with text intended for another turn.
 
 ## Packaging and connectivity
 
 Codex consumes the portable root `plugin.json`; Claude Code uses the thin
 `.claude-plugin/plugin.json`. Both discover the same root `skills/` tree.
-There is no host-specific copy of the operating instructions.
+There is no host-specific copy of the operating instructions. Keep the
+entrypoint within the 8,000 bytes delivered for an explicitly named plugin
+skill by Codex CLI 0.177.3. The package test counts the entire UTF-8 file
+so approvals, recovery and reading the result fit too. This is a delivery
+constraint, not proof of loading or correct behavior.
 
 The publisher marketplace lives in
 [`Tiziano-AI/plugins`](https://github.com/Tiziano-AI/plugins) and is named
@@ -93,7 +96,7 @@ identity reuse remove more user work than they create.
 
 ## A narrow quota seam
 
-T3 v0.1.12 exposes provider quota through its first-party client RPC, but not
+T3 v0.1.16 exposes provider quota through its first-party client RPC, but not
 outside-agent MCP. `skills/t3-workers/scripts/t3-limits.mjs` fills only
 that read: environment discovery, a native WebSocket ticket, unary Effect RPC, and
 whitelisted account/window output. It has no dependencies beyond Node.js
@@ -109,7 +112,7 @@ account row becomes an explicit unknown entry beside its valid siblings;
 additive fields are ignored. Prefer a suitable
 native quota tool if a released T3 server exposes one, then retire this adapter
 rather than maintaining two ways to read the same data. The
-[v0.1.12 MCP capability contract](https://github.com/pingdotgg/t3code/blob/v0.1.12/packages/contracts/src/orchestratorMcp.ts)
+[v0.1.16 MCP capability contract](https://github.com/pingdotgg/t3code/blob/v0.1.16/packages/contracts/src/orchestratorMcp.ts#L720-L758)
 does not include quota. An upstream proposal alone does not establish release
 support.
 
@@ -158,10 +161,12 @@ launch model resolution, worktree cleanup, runtime modes and request
 observation checked at v0.1.6. A v0.1.7 source review checked the core
 launch/configuration, request/replay, linked-environment and wait/stop behavior,
 plus the quota reader's protocol, RPC-only ticket and consumed snapshot
-contracts. Source review at v0.1.12 checked the per-call wait bounds, host CLI
-selection, quota fields, MCP quota boundary and running-server revoke path;
-it was not a live worker or quota read. Provider-mode mappings remain checked
-at v0.1.6. Schema/source
+contracts. The running-server revoke path was checked at v0.1.12; provider-mode
+mappings remain checked at v0.1.6. The v0.1.16 review covered CLI dispatch,
+MCP steering, pagination and wait bounds, external Force stop, link policy and
+the MCP quota boundary. The [provider quota contract](https://github.com/pingdotgg/t3code/blob/v0.1.16/packages/contracts/src/providerUsageLimits.ts)
+was byte-identical to v0.1.15. These are source checks, not new worker,
+stop or credential exercises. Schema/source
 checks, catalog fetching, host loading, authentication and successful worker
 execution are separate qualification steps; public availability does not
 establish them all.

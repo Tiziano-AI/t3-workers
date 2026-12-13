@@ -39,7 +39,7 @@ session; they do not apply to the native `t3 thread` CLI.
 | MCP launch response was lost | Since 0.1.4 (checked at v0.1.6), when `clientRequestId` was supplied, retry the identical launch with that original key and the same `environmentId` in the same authenticated client session, then read the returned thread. Without that key, recover by unique title and project enumeration in the target environment as above. Do not create another thread merely because its response is missing. After reauthentication, reconcile without assuming the former namespace survived. |
 | MCP send response was lost | Read the target timeline and run state. If retry is needed, use the identical payload and original `clientRequestId` within the same authenticated client session. Do not issue a new key to recover the same assignment. After reauthentication, reconcile without assuming the former deduplication namespace survived. |
 | Configuration change or question response was lost | These operations have no request key (checked at v0.1.6). Read the effective configuration or list/read the exact pending request before repeating. Do not treat a read-only `t3_thread_configure {threadId}` as a model change. |
-| Native CLI start/send response was lost | Recover the thread and read its timeline/run state before another command. `start` may already have created the worker; `send` always queues and offers no caller-supplied retry key. Repeating it can create another turn. |
+| Native CLI start/send response was lost | Recover the thread, timeline and run first. `start` may already have launched work. On [v0.1.16](setup.md#local-scripting-is-a-narrower-route), check the exact question and answer in activity **as well as** the queue and later turns: `send` can answer instead of queuing. An empty queue or question list proves neither outcome. No caller retry key; repeating can answer a different question or create another turn. |
 | Wait timed out or the chief went away | Read/wait on the existing run with an explicit `timeoutMs` within the host's tool-call limit; a host-side timeout is as uncertain as T3's. A timeout neither cancels the run nor authorizes resending its brief. Avoid repeatedly reading unchanged full transcripts; retain the relevant cursor. |
 | A linked machine's call failed | Read `t3_environment_links`. If the link expired, the worker's thread stays on that machine: the user links the machine again with a new pairing code from it, then recover the worker by its IDs, or by unique title there, with the same `environmentId`. The new link is a new sign-in on that machine, so a launch or send key used before it need not deduplicate after it. Do not relaunch the assignment on another machine, account or route. If the link is only unreachable, retry the read later rather than repeating an effect. |
 | Wait returned without a terminal run | Read the thread's `pendingRequestCount` and recent activity before waiting again. The count includes approvals; `t3_pending_request` lists only questions, so an empty list or a `running`/`waiting` status does not rule out an approval. Bring a pending approval to the user with the worker's `link`, the requested action and what waits on it; the person answers it in T3. A Cursor worker raises no T3 approval: look for refusals in its activity instead. |
@@ -101,12 +101,21 @@ result can win the race; read it rather than claiming it was cancelled.
 `no_active_run` is not proof that an earlier run made no changes. Do not use
 `restart` as a substitute for establishing what stopped and what survives.
 
+**Force stop is separate.** Use it only when the user explicitly asks to
+force stop a run that ignored Stop. Recheck the exact thread and run. In v0.1.16
+[`t3_thread_force_stop`](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/mcp/toolkits/orchestrator/tools.ts#L331-L342)
+is for external MCP clients only. It requires the `runId`, can kill the
+thread's agent process and refuses a superseded run. Never retarget a newer
+run or use it for a delegate; the owning T3 parent uses `task_cancel`.
+It has no retry key. A [shared session can stay alive and teardown can
+continue after the reply](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/orchestration-v2/ThreadManagementService.ts#L1766-L1810).
+Verify termination and surviving effects, including after a lost response.
+
 If terminal state or surviving effects cannot be established, say exactly what
 is uncertain and retain the IDs and recovery route. Never claim rollback from
 an interruption acknowledgement.
 
-[Native send and wait contracts](https://github.com/pingdotgg/t3code/blob/v0.1.12/packages/contracts/src/orchestratorMcp.ts#L564-L615),
-[Stop contract](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/orchestratorMcp.ts#L546-L558),
+[Send, wait, interrupt and Force stop contracts](https://github.com/pingdotgg/t3code/blob/v0.1.16/packages/contracts/src/orchestratorMcp.ts#L611-L718),
 [stop and older-peer forwarding](https://github.com/pingdotgg/t3code/blob/v0.1.7/apps/server/src/mcp/OrchestratorMcpService.ts#L3188-L3237).
 
 ## Return and handoff

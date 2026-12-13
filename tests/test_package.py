@@ -25,6 +25,12 @@ class PackageTests(unittest.TestCase):
                 self.assertTrue((skill_root / resource).is_file())
                 self.assertGreater((skill_root / resource).stat().st_size, 0)
 
+    def test_named_plugin_skill_fits_codex_injection(self):
+        # Codex CLI 0.177.3 clips an explicitly named plugin skill at 8,000
+        # bytes. Count the delivered file, including frontmatter and newlines.
+        skill = ROOT / "skills/t3-workers/SKILL.md"
+        self.assertLessEqual(len(skill.read_bytes()), 8_000)
+
     def test_shared_manifest_identity_and_release(self):
         portable = read_json("plugin.json")
         claude = read_json(".claude-plugin/plugin.json")

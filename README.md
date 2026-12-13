@@ -18,10 +18,11 @@ use T3's official MCP directly; the skill adds instructions, not MCP tools.
 
 **Alpha.** You need your own T3 environment, **T3 0.1.4 or later**, and a
 native Codex or Claude Code client with plugin support. The operating method
-uses T3's released outside-agent MCP. Wait bounds, the host CLI and quota
-semantics were checked against **v0.1.12** source; the provider-mode mappings
-are from v0.1.6. The optional quota reader requires **protocol
-2, an RPC-only ticket route and compatible snapshot fields**, not a list of
+uses T3's released outside-agent MCP. Checks against **v0.1.16** source cover
+message delivery, waits, Force stop, the host CLI, link policy and the quota
+contract; the provider-mode mappings are from v0.1.6. The optional quota
+reader requires **protocol 2, an RPC-only ticket route and compatible
+snapshot fields**, not a list of
 accepted releases. Older servers without that ticket route are not supported by
 the reader. Host, provider and recovery paths are not all live-qualified. See
 [architecture and qualification](docs/architecture.md#qualification).
@@ -121,7 +122,7 @@ selections are preserved.
 
 ### Limits worth knowing
 
-- **Quota reads are optional and separate from outside-agent MCP in T3 v0.1.12.** The
+- **Quota reads are optional and separate from outside-agent MCP in T3 v0.1.16.** The
   bundled [quota reader](skills/t3-workers/references/limits.md) uses T3's native client
   RPC with a separately authorized read-only session. It requires Node.js
   22.15+, **protocol 2 and the RPC-only ticket route**; consumed fields are

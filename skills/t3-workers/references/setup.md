@@ -43,24 +43,34 @@ and [update guide](https://github.com/pingdotgg/t3code/blob/v0.1.0/docs/user/upd
 when those effects are requested. A desktop sidebar update can coordinate
 provider, connected-server and desktop updates; do not assume it changes only
 the visible client. Updating a standalone launcher does not prove an existing
-server process has restarted on that version.
+server process has restarted on that version. Conversely, [v0.1.16 update](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cli/update.ts#L684-L719)
+can rewrite a stale installed service even without starting it. Don't use
+an update as a version check.
 
 ### Local scripting is a narrower route
 
-On the server's host, v0.1.12 provides `t3 thread start/send/show/list`.
-`start` accepts a message, paired `--provider` and `--model`, repeatable
-`--option id=value` and a worktree/branch choice. It does **not** prepare an
-idle worker for readback before dispatch. `send` always queues; the CLI offers
-no caller-supplied retry keys, interruption or question responses. Reconcile
-an uncertain dispatch from the existing thread/timeline. Use MCP for the
-outside chief's launch–verify–send cycle, not a wrapper around the CLI.
+Use MCP for the outside chief's launch–verify–send cycle. On the server's
+host, [v0.1.16 `t3 thread start`](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cli/thread.ts#L1057-L1085)
+dispatches its message immediately, without an idle readback. It accepts
+a branch/worktree choice. Both `start` and `configure` accept paired
+`--provider` and `--model` with repeatable `--option id=value`. Without a
+selection `configure` reads the configuration.
 
-These commands, even `show` and `list`, create a host-owner/full-access MCP
-session. They attempt revocation on exit; process exit does not prove it.
+**Don't use [`t3 thread send`](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cli/thread.ts#L1108-L1194)
+for a guaranteed follow-up turn.** It checks for questions at send time.
+With one request containing one question, the text **answers it**. With
+multiple requests or questions it refuses and directs the user to T3.
+With no pending question it queues a message. The CLI has no caller-supplied
+retry keys or interrupt command. [Reconcile either outcome](recovery.md#reconcile-by-the-uncertain-transition)
+if the response is lost.
+
+These commands, even `show` and `list`, create an MCP session with the host
+owner's full-access ceiling, not a new default mode for workers. They
+attempt revocation on exit; process exit does not prove it.
 The underlying session TTL is 30 days. This grant is neither the chief's OAuth
 grant nor the quota reader's temporary read-only session. Check the selected
 executable and T3 data root first; do not issue a new grant just to test the
-route. [Thread CLI](https://github.com/pingdotgg/t3code/blob/v0.1.12/apps/server/src/cli/thread.ts),
+route. [Thread CLI](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/cli/thread.ts#L269-L289),
 [session lifetime](https://github.com/pingdotgg/t3code/blob/v0.1.2/apps/server/src/auth/EnvironmentAuth.ts#L72-L86).
 
 ## Register through the native chief
@@ -233,7 +243,7 @@ If tools are missing, distinguish these cases before changing anything:
 | --- | --- |
 | Plugin skill is missing | Check marketplace, installed version and host reload; this is not a T3 service failure. |
 | Skill loads, but T3 tools do not | Inspect the native MCP registration and discovery/enablement in this chief. |
-| Some expected tools are missing after a T3 update | Compare any host tool filter with actual discovery. An `enabled_tools` allowlist hides tools a release renamed, merged or added: the configuration reader is folded into `t3_thread_configure`, the three `t3_pending_request_*` tools into `t3_pending_request`, and `t3_environment_links` arrived in 0.1.4. T3 itself hides its link tools while linked environments are off (Settings → Labs). Exposing `configure` exposes both reading and model changes. The host owner decides whether to update the allowlist, replace it with a short `disabled_tools` denylist, or drop the filter; none of these broadens OAuth or permissions. |
+| Some expected tools are missing after a T3 update | Compare [host filters](capabilities.md#host-tool-filters) with actual discovery. An `enabled_tools` list can miss new or merged tools: `t3_thread_configure` includes both reads and changes; `t3_pending_request` combines list, read and respond. For missing link tools check [release and policy](capabilities.md#linked-environments), not just an old Labs switch. Only the host owner changes filters; that doesn't broaden OAuth or permissions. |
 | Endpoint is unreachable | Check the selected route and existing service status; do not launch a second server. |
 | Authentication or scope is rejected | Inspect the exact connection/grant and native login state; a sign-in older than 30 days has expired. Do not substitute accounts. |
 | A linked machine is expired or unreachable | Read `t3_environment_links` for its status and last error. An expired link needs the user to link it again with a new pairing code from that machine; do not route around it. |

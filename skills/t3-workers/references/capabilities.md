@@ -44,7 +44,7 @@ explicitly and compare the returned `modelSelection` with it.
 [Launch resolution](https://github.com/pingdotgg/t3code/blob/v0.1.6/apps/server/src/mcp/toolkits/project/handlers.ts#L168-L206),
 [usage fallback](https://github.com/pingdotgg/t3code/blob/v0.1.6/packages/shared/src/usageLimits.ts#L64-L101)
 
-**Released v0.1.12 has no outside-agent MCP quota read.** The bundled
+**Released v0.1.16 has no outside-agent MCP quota read.** The bundled
 [quota reader](limits.md) reads T3's native provider snapshots through its
 client RPC with a separately authorized environment session. It requires
 protocol 2, an RPC-only ticket route and compatible consumed fields, not an
@@ -181,23 +181,31 @@ outside chief with `thread_credential_required`.
 [wait settlement](https://github.com/pingdotgg/t3code/blob/v0.1.6/apps/server/src/orchestration-v2/ThreadManagementService.ts#L928-L936),
 [internal pendingApproval](https://github.com/pingdotgg/t3code/blob/v0.1.6/apps/server/src/mcp/OrchestratorMcpService.ts#L479-L523)
 
+**Sending to a running worker.** In [v0.1.16](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/orchestration-v2/ThreadManagementService.ts#L915-L967),
+`auto` can steer when both run and provider turn are running. A new explicit
+`steer` or `restart` needs a steerable target. A [pending question can
+block steering](https://github.com/pingdotgg/t3code/pull/52085); a refusal
+isn't a queued message. Resolve the question within authority first. Check
+`delivery` and, for steering, `read` when present. Neither proves action.
+`outputSchema` and `freshContext: true` each require a new turn and convert
+`steer` or `restart` to `queue`. Only `freshContext: true` requests a new
+provider session without earlier context; don't use it just to queue a follow-up.
+
 **Settling delegated work.** When the commission includes children or
 background work, use `t3_thread_wait` with `untilDelegatedWorkSettled: true`
 where supported. This waits for that work and its completion deliveries;
 `resultRun` identifies the run carrying the final answer. A terminal initial
 turn alone does not settle the whole assignment. Where the executing target
 supports both `outputSchema` and `untilOutput` (older supported peers such as
-v0.1.7 expose neither; verify target support before promising validated output,
-and note that with `outputSchema` v0.1.12 converts `steer`/`restart` on send to
-`queue` so an active turn keeps running), `untilOutput` can wait for structured
-output requested via `outputSchema` on `t3_thread_send` (prose JSON
+v0.1.7 expose neither; verify target support before promising validated output),
+`untilOutput` can wait for structured output requested via `outputSchema`
+on `t3_thread_send` (prose JSON
 instructions do not create a waitable output, and a terminal response from a
 target without those fields is not a schema submission). Neither flag makes a
 wait timeout a cancellation. Nonterminal waits still require the
 pending-request checks above, and settlement still requires reading and
 evaluating the result.
-[Native send and wait contracts](https://github.com/pingdotgg/t3code/blob/v0.1.12/packages/contracts/src/orchestratorMcp.ts#L564-L615),
-[schema send queuing](https://github.com/pingdotgg/t3code/blob/v0.1.12/apps/server/src/orchestration-v2/ThreadManagementService.ts#L920-L926),
+[Native send and wait contracts](https://github.com/pingdotgg/t3code/blob/v0.1.16/packages/contracts/src/orchestratorMcp.ts#L611-L683),
 [v0.1.7 send/wait contracts](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/orchestratorMcp.ts#L501-L543)
 
 **Interrupt and Stop differ.** `t3_thread_interrupt` with an exact `runId`
@@ -206,7 +214,8 @@ the current turn, hold queued messages, and stop delegates and PR watches;
 `runId` is ignored. An older linked peer can drop `stop` and only interrupt
 the turn. Match the call to the authorized effect, then reconcile actual
 state and surviving effects; an acknowledgement proves neither a complete
-stop nor rollback. See [recovery](recovery.md#interrupt-a-turn-or-stop-the-assignment).
+stop nor rollback. [Force stop](recovery.md#interrupt-a-turn-or-stop-the-assignment)
+is not an automatic fallback; it can kill the worker process.
 [Stop contract](https://github.com/pingdotgg/t3code/blob/v0.1.7/packages/contracts/src/orchestratorMcp.ts#L546-L558),
 [forwarding boundary](https://github.com/pingdotgg/t3code/blob/v0.1.7/apps/server/src/mcp/OrchestratorMcpService.ts#L3188-L3237)
 
@@ -239,11 +248,11 @@ reauthentication can change their namespace. Do not replay changed inputs under
 an old key or assume it survives a new grant: a changed launch payload with
 the same key can replay the first worker without a conflict error. Model
 changes and question responses have no retry key; reconcile them before repeating.
-A wait is not a substitute for the response or artifact. In v0.1.12
+A wait is not a substitute for the response or artifact. In v0.1.16
 `t3_thread_wait` defaults to 30 seconds and caps a single call at 45 seconds;
 choose `timeoutMs` within the host's tool-call limit. A timed-out wait does
 not stop work. Do not assume that an outside chief receives an internal
-owner's wake-up instruction. [Wait implementation](https://github.com/pingdotgg/t3code/blob/v0.1.12/apps/server/src/mcp/OrchestratorMcpService.ts).
+owner's wake-up instruction. [Wait implementation](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/mcp/OrchestratorMcpService.ts#L4152-L4205).
 Read messages/activity and complete needed text pagination. Use the [recovery guide](recovery.md)
 before repeating a possibly accepted operation. [Launch replay](https://github.com/pingdotgg/t3code/blob/v0.1.5/apps/server/src/mcp/toolkits/project/handlers.ts#L63-L138),
 [OAuth namespace](https://github.com/pingdotgg/t3code/blob/v0.1.5/apps/server/src/auth/McpOAuth.ts#L564-L575)
@@ -278,7 +287,8 @@ Since 0.1.4 an environment can link the user's other machines. The chief
 keeps one connection: `t3_environment_links` lists each linked environment
 with its status, access, `expiresAt` and last error, and tools that take an
 optional `environmentId` send the call there. The linked machine holds the call
-to the link's access, narrowed to the chief's own modes. Checked at v0.1.6:
+to the link's access, narrowed to the chief's own modes. The following
+checks apply to v0.1.6 unless noted:
 
 - A forwarded call cannot carry attachments.
 - Retry keys are scoped to the calling client before they are forwarded, so
@@ -286,9 +296,11 @@ to the link's access, narrowed to the chief's own modes. Checked at v0.1.6:
 - T3 handles wait forwarding across the link; the outside caller still observes
   the per-call wait bound of its server.
 - A worker that a link started cannot use links itself.
-- While linked environments are off on the connected machine, T3 hides its
-  link tools, and a call naming another machine fails with
-  `capability_denied`; the user turns them on in Settings → Labs.
+- On older builds such as v0.1.6, disabling links in Settings → Labs hides
+  the tools and can cause `capability_denied`. In v0.1.16 [links left
+  Labs](https://github.com/pingdotgg/t3code/pull/52140). Check the connection,
+  tool filters and [managed policy](https://github.com/pingdotgg/t3code/blob/v0.1.16/apps/server/src/policy/ManagedPolicy.ts#L78-L98):
+  a locked legacy denial can still block links. Don't bypass it.
 - A link holds a 30-day sign-in on the linked machine. In v0.1.12, a current
   peer link **renews through use**, whereas an unused link or a link to an
   older peer (such as v0.1.6) can expire after 30 days. Once a link expires,

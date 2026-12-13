@@ -1,6 +1,6 @@
 # Quota reader
 
-<!-- T3-workaround: v0.1.15 · retire on #26439 -->
+<!-- T3-workaround: v0.1.16 · retire on #26439 -->
 
 Use `scripts/t3-limits.mjs` relative to this skill's directory when the chief
 needs structured native-provider allowance. It requires **Node.js 22.15+**,
@@ -31,7 +31,7 @@ and [provider snapshots](https://github.com/pingdotgg/t3code/blob/v0.1.11/packag
 [Qualification](../../../docs/architecture.md#qualification) separates source
 review and synthetic tests from authenticated reads.
 
-T3 v0.1.12 exposes model selection through its [MCP capability contract](https://github.com/pingdotgg/t3code/blob/v0.1.12/packages/contracts/src/orchestratorMcp.ts),
+T3 v0.1.16 exposes model selection through its [MCP capability contract](https://github.com/pingdotgg/t3code/blob/v0.1.16/packages/contracts/src/orchestratorMcp.ts#L720-L758),
 not an outside-agent quota read. Prefer a released native quota tool if one
 becomes available, then retire the helper. An [upstream proposal](https://github.com/pingdotgg/t3code/pull/26439)
 is not a callable interface.

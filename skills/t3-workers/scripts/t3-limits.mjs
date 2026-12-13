@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// T3-workaround: v0.1.15 · retire on #26439
+// T3-workaround: v0.1.16 · retire on #26439
 // A narrow client of T3's native protocol-2 quota snapshot, with no release allowlist.
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
