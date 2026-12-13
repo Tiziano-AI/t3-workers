@@ -49,21 +49,19 @@ session; they do not apply to the native `t3 thread` CLI.
 
 ## When a route is blocked
 
-A pending or declined approval, a refused tool, a missing integration or an
-exhausted account can block the way a worker was to reach part of its result.
-Before changing that way, name the component the commission owes, such as
-exploration of a named source set, a check, or an independent review, and
-decide which of two different changes you are making.
+An approval is for the user to answer in T3. Leave the action pending;
+don't supply a workaround or treat a follow-up message as approval. A
+refusal rules out reaching the same effect another way. Continue work
+that doesn't depend on that decision.
+
+If the obstacle is technical, identify what the worker still owes, such
+as examining a named source set, running a check or reviewing independently.
+Distinguish two changes:
 
 - **An equivalent alternative** reaches the same component with the same
-  coverage, through a route already within authority. For example, when a
-  worker's reads of required files are held and the complete primary material
-  is already admitted to this commission, giving the worker that complete
-  material another way (placed where it can read it, or supplied whole)
-  changes only the reading mechanism. Coverage is preserved and no human
-  escalation is needed for the change. Say in the report which route changed.
-  A request still pending in T3 remains the user's; the alternative does not
-  answer it.
+  coverage, through a route already within authority. For example, if
+  search is offline, a reviewer can read the same files at the agreed
+  revision directly in the authorized checkout. Say which route changed.
 - **A narrowed result** delivers less: chief-selected excerpts, summaries or
   conclusions in place of the worker's own exploration of the required
   sources, a subset of them, or a skipped check. That is not the owed
@@ -73,10 +71,8 @@ decide which of two different changes you are making.
   report it to the user as open, with what would complete it.
   Only actual coverage or a change in the user's commission closes that gap.
 
-An explicit refusal, such as a declined approval or the user's no, closes that
-route. Do not reach the same effect by another route; report what it blocks.
-In either case keep partial results that are useful, labeled with what they
-cover.
+Report what remains blocked. Keep useful partial results, labeled with
+what they cover.
 
 ## Interrupt a turn or stop the assignment
 

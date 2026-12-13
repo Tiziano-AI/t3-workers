@@ -81,7 +81,8 @@ partial evidence. Have the worker deliver unique ignored outputs before
    and check `delivery`. For follow-ups choose `queue` for another turn,
    `steer` for the running turn, `restart` to interrupt and restart, or
    `auto` for state-dependent routing. In v0.1.16 a live question can block
-   steering; a refusal neither queues nor answers. Check the request below.
+   steering; a refusal neither queues nor answers. Don't restart to get
+   past a question. Check the request below.
    `freshContext: true` drops prior context; it and `outputSchema` each
    force a separate turn even with `steer` or `restart`. Don't substitute
    [CLI send](references/setup.md#local-scripting-is-a-narrower-route):

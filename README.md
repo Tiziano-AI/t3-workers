@@ -168,9 +168,11 @@ polling daemon.
 
 ## Update
 
-**In Codex, upgrading `tiziano-ai` can reinstall other configured plugins
-from that marketplace, even disabled ones.** If any must stay as they are,
-skip the marketplace upgrade.
+**Codex can reinstall every configured plugin from `tiziano-ai` when the
+catalog changes, even disabled plugins.** This can happen
+[at startup](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/core-plugins/src/manager.rs#L3211-L3251)
+without an upgrade command. Keep irreplaceable files outside the plugin
+cache. Check which packages need local setup again after a refresh.
 
 In the configuration home where you installed `t3-workers@tiziano-ai`, follow
 the [update instructions for your host](https://github.com/Tiziano-AI/plugins#update).

@@ -185,8 +185,9 @@ outside chief with `thread_credential_required`.
 `auto` can steer when both run and provider turn are running. A new explicit
 `steer` or `restart` needs a steerable target. A [pending question can
 block steering](https://github.com/pingdotgg/t3code/pull/52085); a refusal
-isn't a queued message. Resolve the question within authority first. Check
-`delivery` and, for steering, `read` when present. Neither proves action.
+isn't a queued message. Don't switch to `restart`: it can interrupt the
+turn waiting for the answer. Resolve the question within authority first.
+Check `delivery` and, for steering, `read` when present. Neither proves action.
 `outputSchema` and `freshContext: true` each require a new turn and convert
 `steer` or `restart` to `queue`. Only `freshContext: true` requests a new
 provider session without earlier context; don't use it just to queue a follow-up.
