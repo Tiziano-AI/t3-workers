@@ -31,8 +31,10 @@ the reader. Host, provider and recovery paths are not all live-qualified. See
 
 Install from [`Tiziano-AI/plugins`](https://github.com/Tiziano-AI/plugins),
 the publisher marketplace named `tiziano-ai` in both hosts. Choose the commands
-for your client. Installation does **not** install T3, authenticate provider
-accounts or approve an MCP connection.
+for your client. If the marketplace is already registered, skip the first
+command. If it needs refreshing, read [Update](#update) first. Installation
+does **not** install T3, authenticate provider accounts or approve an MCP
+connection.
 
 ### Codex
 
@@ -166,27 +168,14 @@ polling daemon.
 
 ## Update
 
-For Codex:
+**In Codex, upgrading `tiziano-ai` can reinstall other configured plugins
+from that marketplace, even disabled ones.** If any must stay as they are,
+skip the marketplace upgrade.
 
-```sh
-codex plugin marketplace upgrade tiziano-ai
-codex plugin add t3-workers@tiziano-ai
-```
-
-For Claude Code:
-
-```sh
-claude plugin marketplace update tiziano-ai
-claude plugin update t3-workers@tiziano-ai --scope user
-```
-
-Run these in the configuration home where `t3-workers` is installed, including
-the marketplace update.
-
-Reload the supported host or start a new session and check the selected version.
-Check the same configuration home you installed into. A Claude session using
-an inline `--plugin-dir` or `--plugin-url` copy can shadow the marketplace
-plugin and does not receive that plugin's marketplace update.
+In the configuration home where you installed `t3-workers@tiziano-ai`, follow
+the [update instructions for your host](https://github.com/Tiziano-AI/plugins#update).
+A Claude session using an inline `--plugin-dir` or `--plugin-url` copy can
+shadow the marketplace plugin. That copy does not receive marketplace updates.
 
 ## Remove
 
